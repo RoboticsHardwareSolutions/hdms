@@ -20,8 +20,12 @@ depends_on = None
 
 def upgrade() -> None:
     op.execute("UPDATE structure_line SET source_system = 'ECAD' WHERE source_system = 'ECAD_QET'")
-    op.execute("UPDATE structure_line SET source_system = 'PCB' WHERE source_system = 'ECAD_ALTIUM'")
-    op.execute("ALTER TABLE structure_line DROP CONSTRAINT IF EXISTS structure_line_source_system_check")
+    op.execute(
+        "UPDATE structure_line SET source_system = 'PCB' WHERE source_system = 'ECAD_ALTIUM'"
+    )
+    op.execute(
+        "ALTER TABLE structure_line DROP CONSTRAINT IF EXISTS structure_line_source_system_check"
+    )
     op.execute(
         "ALTER TABLE structure_line ADD CONSTRAINT structure_line_source_system_check "
         "CHECK (source_system IN ('MCAD','ECAD','PCB','GENERIC','MANUAL'))"
@@ -29,10 +33,14 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.execute("ALTER TABLE structure_line DROP CONSTRAINT IF EXISTS structure_line_source_system_check")
+    op.execute(
+        "ALTER TABLE structure_line DROP CONSTRAINT IF EXISTS structure_line_source_system_check"
+    )
     op.execute(
         "ALTER TABLE structure_line ADD CONSTRAINT structure_line_source_system_check "
         "CHECK (source_system IN ('MCAD','ECAD_QET','ECAD_ALTIUM','GENERIC','MANUAL'))"
     )
     op.execute("UPDATE structure_line SET source_system = 'ECAD_QET' WHERE source_system = 'ECAD'")
-    op.execute("UPDATE structure_line SET source_system = 'ECAD_ALTIUM' WHERE source_system = 'PCB'")
+    op.execute(
+        "UPDATE structure_line SET source_system = 'ECAD_ALTIUM' WHERE source_system = 'PCB'"
+    )
