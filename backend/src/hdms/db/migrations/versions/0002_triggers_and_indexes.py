@@ -55,9 +55,15 @@ CREATE TRIGGER trg_revision_status_guard BEFORE UPDATE OR DELETE ON item_revisio
     FOR EACH ROW EXECUTE FUNCTION hdms_revision_status_guard();
 
 CREATE OR REPLACE FUNCTION hdms_revision_children_guard() RETURNS trigger AS $$
-DECLARE v_rev_id bigint; v_status text;
+DECLARE v_rev_id bigint; v_status text; v_col text;
 BEGIN
-    v_rev_id := COALESCE(NEW.parent_rev_id, OLD.parent_rev_id);
+    -- общая для structure_line (parent_rev_id) и revision_file (revision_id)
+    v_col := CASE TG_TABLE_NAME WHEN 'revision_file' THEN 'revision_id' ELSE 'parent_rev_id' END;
+    IF TG_OP = 'DELETE' THEN
+        v_rev_id := (to_jsonb(OLD) ->> v_col)::bigint;
+    ELSE
+        v_rev_id := (to_jsonb(NEW) ->> v_col)::bigint;
+    END IF;
     SELECT status INTO v_status FROM item_revision WHERE revision_id = v_rev_id;
     IF v_status IS DISTINCT FROM 'In_Development' THEN
         RAISE EXCEPTION 'IMMUTABLE: ревизия % в статусе % — состав и файлы не изменяются', v_rev_id, v_status

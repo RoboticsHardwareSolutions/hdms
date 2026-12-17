@@ -7,9 +7,11 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from hdms.api.v1 import auth, components, registry
+from hdms.api.v1 import audit, auth, components, registry, revisions
 
 api_router = APIRouter(prefix="/api/v1")
 api_router.include_router(auth.router, tags=["auth"])
 api_router.include_router(registry.router)
 api_router.include_router(components.router)
+api_router.include_router(revisions.router)
+api_router.include_router(audit.router)

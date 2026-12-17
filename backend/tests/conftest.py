@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -66,7 +67,7 @@ def session(tx_conn: Engine) -> Iterator[Session]:
 
 
 @pytest.fixture
-def settings() -> Settings:
+def settings(tmp_path: Path) -> Settings:
     return Settings(
         env="test",
         database_url=TEST_DB_URL or "postgresql+psycopg://invalid/invalid",
@@ -75,6 +76,9 @@ def settings() -> Settings:
         emergency_admin_password="test-admin",
         emergency_admin_roles=("admin",),
         docs_enabled=True,
+        storage_backend="local",
+        storage_local_root=tmp_path / "files",
+        _env_file=None,
     )
 
 
@@ -84,7 +88,11 @@ def client(settings: Settings, session: Session) -> Iterator[TestClient]:
     app.dependency_overrides[get_settings] = lambda: settings
 
     def _db() -> Iterator[Session]:
-        yield session
+        try:
+            yield session
+        except Exception:
+            session.rollback()  # откат к savepoint — следующий запрос работает с чистой сессией
+            raise
 
     app.dependency_overrides[get_db] = _db
     with TestClient(app, raise_server_exceptions=False) as c:
@@ -106,11 +114,17 @@ def engineer_client(session: Session) -> Iterator[TestClient]:
         emergency_admin_roles=("engineer",),
         _env_file=None,
     )
+    if TEST_DB_URL:
+        settings = settings.model_copy(update={"database_url": TEST_DB_URL})
     app = create_app()
     app.dependency_overrides[get_settings] = lambda: settings
 
     def _db() -> Iterator[Session]:
-        yield session
+        try:
+            yield session
+        except Exception:
+            session.rollback()  # откат к savepoint — следующий запрос работает с чистой сессией
+            raise
 
     app.dependency_overrides[get_db] = _db
     with TestClient(app, raise_server_exceptions=False) as c:

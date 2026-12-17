@@ -9,6 +9,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 log = logging.getLogger(__name__)
@@ -89,6 +90,17 @@ def register_exception_handlers(app: FastAPI) -> None:
             str(exc.detail),
             headers=dict(exc.headers) if exc.headers else None,
         )
+
+    @app.exception_handler(IntegrityError)
+    async def _integrity(request: Request, exc: IntegrityError) -> JSONResponse:
+        # нарушения, пойманные СУБД: триггеры REQ-DM-02/REQ-ART-06 и уникальные ограничения
+        message = str(exc.orig).split("\n", 1)[0].strip() or "Нарушение ограничения целостности"
+        message = message.split("DETAIL:")[0].strip()
+        if message.startswith("IMMUTABLE"):
+            return error_response(409, "IMMUTABLE", message)
+        if message.startswith(("NESTING", "PRODUCT")):
+            return error_response(422, "VALIDATION_ERROR", message, [message])
+        return error_response(409, "CONFLICT", message, [message])
 
     @app.exception_handler(Exception)
     async def _unhandled(request: Request, exc: Exception) -> JSONResponse:

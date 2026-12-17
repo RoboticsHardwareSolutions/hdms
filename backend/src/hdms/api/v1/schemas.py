@@ -8,9 +8,10 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, Field, field_validator
 
-from hdms.db.models import Component, ItemGroup, ItemMaster, Project
+from hdms.db.models import Component, ItemGroup, ItemMaster, ItemRevision, Project, RevisionFile
 from hdms.domain.registry.service import WhereUsedEntry
 from hdms.domain.registry.sku import cyrillic_chars
+from hdms.domain.revisions.service import LineOut as LineOutDomain
 
 Code2 = Annotated[str, Field(min_length=2, max_length=2, examples=["GA"])]
 Name = Annotated[str, Field(min_length=1, max_length=255)]
@@ -152,7 +153,7 @@ class WhereUsedLineOut(BaseModel):
     parent_type: str
     revision_code: str
     revision_status: str
-    quantity: Decimal
+    quantity: float  # NUMERIC(12,3) → число в JSON, не строка
     source_system: str
     ref_des: list[str]
 
@@ -164,7 +165,7 @@ class WhereUsedLineOut(BaseModel):
 class ProductUsageOut(BaseModel):
     product_sku: str
     product_name: str
-    quantity: Decimal
+    quantity: float
     selection_rule: str | None
     valid_from: datetime
     valid_to: datetime | None
@@ -221,3 +222,113 @@ class ComponentOut(BaseModel):
 class ComponentSearchOut(BaseModel):
     meta: PageMeta
     items: list[ComponentOut]
+
+
+# --- ревизии, состав, файлы, журнал ------------------------------------------------------------
+
+
+class RevisionIn(BaseModel):
+    change_note: str | None = Field(
+        default=None,
+        description="Причина изменения — обязательна, если есть предыдущие ревизии (REQ-LC-06)",
+    )
+    notice_number: str | None = Field(default=None, max_length=20)
+
+
+class RevisionOut(BaseModel):
+    revision_code: str
+    status: str
+    change_note: str | None
+    notice_number: str | None
+    created_at: datetime
+    created_by: int
+    approved_at: datetime | None
+    approved_by: int | None
+    source_repo: str | None
+    source_tag: str | None
+    source_commit: str | None
+    params: dict[str, Any]
+
+    @classmethod
+    def of(cls, r: ItemRevision) -> RevisionOut:
+        return cls(
+            revision_code=r.revision_code,
+            status=r.status,
+            change_note=r.change_note,
+            notice_number=r.notice_number,
+            created_at=r.created_at,
+            created_by=r.created_by,
+            approved_at=r.approved_at,
+            approved_by=r.approved_by,
+            source_repo=r.source_repo,
+            source_tag=r.source_tag,
+            source_commit=r.source_commit,
+            params=dict(r.params),
+        )
+
+
+class LineIn(BaseModel):
+    child_sku: str | None = None
+    mpn: str | None = None
+    quantity: Decimal = Field(default=Decimal(1), gt=0)
+    ref_des: list[str] = Field(default_factory=list)
+    note: str | None = None
+
+
+class LineOut(BaseModel):
+    line_id: int
+    source_system: str
+    quantity: float
+    uom: str
+    ref_des: list[str]
+    note: str | None
+    child_sku: str | None
+    child_name: str | None
+    child_type: str | None
+    mpn: str | None
+    component_description: str | None
+
+    @classmethod
+    def of(cls, line: LineOutDomain) -> LineOut:
+        return cls(**line.__dict__)
+
+
+class FileOut(BaseModel):
+    file_id: int
+    file_name: str
+    file_role: str
+    sha256: str
+    size_bytes: int
+    uploaded_at: datetime
+
+    @classmethod
+    def of(cls, f: RevisionFile) -> FileOut:
+        return cls(
+            file_id=f.file_id,
+            file_name=f.file_name,
+            file_role=f.file_role,
+            sha256=f.sha256,
+            size_bytes=f.size_bytes,
+            uploaded_at=f.uploaded_at,
+        )
+
+
+class RevisionDetailOut(BaseModel):
+    revision: RevisionOut
+    lines: list[LineOut]
+    files: list[FileOut]
+
+
+class ApproveIn(BaseModel):
+    comment: str | None = None
+    notice_number: str | None = Field(default=None, max_length=20)
+
+
+class AuditOut(BaseModel):
+    at: datetime
+    user_id: int | None
+    entity: str
+    entity_id: int | None
+    entity_key: str | None
+    action: str
+    payload: dict[str, Any] | None
