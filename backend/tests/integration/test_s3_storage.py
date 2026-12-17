@@ -13,15 +13,27 @@ from hdms.services.storage import S3Storage, TooLargeError, key_for_sha256
 pytestmark = [pytest.mark.integration, pytest.mark.s3]
 
 
+# читаем при импорте: autouse-фикстура чистит HDMS_* в окружении на время теста
+_S3 = {
+    key: os.environ.get(key)
+    for key in (
+        "HDMS_S3_ENDPOINT_URL",
+        "HDMS_S3_ACCESS_KEY",
+        "HDMS_S3_SECRET_KEY",
+        "HDMS_S3_BUCKET",
+    )
+}
+
+
 def _settings() -> Settings:
     return Settings(
         env="test",
         token_pepper="p",
         storage_backend="s3",
-        s3_endpoint_url=os.environ.get("HDMS_S3_ENDPOINT_URL", "http://localhost:9000"),
-        s3_access_key=os.environ.get("HDMS_S3_ACCESS_KEY", "rustfsadmin"),
-        s3_secret_key=os.environ.get("HDMS_S3_SECRET_KEY", "rustfsadmin"),
-        s3_bucket=os.environ.get("HDMS_S3_BUCKET", "hdms-test"),
+        s3_endpoint_url=_S3["HDMS_S3_ENDPOINT_URL"] or "http://localhost:9000",
+        s3_access_key=_S3["HDMS_S3_ACCESS_KEY"] or "rustfsadmin",
+        s3_secret_key=_S3["HDMS_S3_SECRET_KEY"] or "rustfsadmin",
+        s3_bucket=_S3["HDMS_S3_BUCKET"] or "hdms-test",
         _env_file=None,
     )
 
