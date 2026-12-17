@@ -112,6 +112,11 @@ tasks:
       - |
         ssh {{.DEPLOY_HOST}} 'cd "{{.DEPLOY_DIR}}" && {{.COMPOSE_PROD}} logs -f --tail=200'
 
+  ldap:add-user:
+    desc: "Добавить пользователя OpenLDAP: task ops:ldap:add-user LOGIN=ivanov FULL_NAME='Иван Иванов' ROLE=engineer [PASSWORD=…]"
+    cmds:
+      - LOGIN="{{.LOGIN}}" FULL_NAME="{{.FULL_NAME | default .LOGIN}}" ROLE="{{.ROLE | default "reader"}}" PASSWORD="{{.PASSWORD | default ""}}" EMAIL="{{.EMAIL | default ""}}" LDAP_SUFFIX="${LDAP_SUFFIX}" LDAP_ADMIN_PASSWORD="${LDAP_ADMIN_PASSWORD}" '{{.TASKFILE_DIR}}/openldap/add-user.sh'
+
   prod:ps:
     desc: Статус сервисов на mini
     cmds:

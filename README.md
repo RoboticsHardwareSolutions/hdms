@@ -34,6 +34,9 @@ task dev              # backend http://0.0.0.0:8000 (/docs) + frontend http://lo
 
 Токен аварийного админа для Swagger — `HDMS_EMERGENCY_ADMIN_PASSWORD` из `.env` (dev: `admin`).
 
+Пользователи — в OpenLDAP: `task ops:ldap:add-user LOGIN=ivanov FULL_NAME='Иван Иванов' ROLE=engineer`
+(пароль генерируется и печатается один раз; ROLE — reader|engineer|approver|admin). Для prod добавьте `COMPOSE='docker compose -f deploy/compose.prod.yml --env-file .env'`.
+
 Проверки: `task lint`, `task typecheck`, `task test` (unit), `task test:integration` (нужен `task dev:up`),
 `task openapi` (экспорт `frontend/openapi.json` → `schema.d.ts`; оба файла коммитятся),
 `task build` (Docker-образы backend, caddy+SPA, backup), `task restore-test` (бэкап → восстановление в scratch-БД).
