@@ -89,3 +89,29 @@ def client(settings: Settings, session: Session) -> Iterator[TestClient]:
     app.dependency_overrides[get_db] = _db
     with TestClient(app, raise_server_exceptions=False) as c:
         yield c
+
+
+@pytest.fixture
+def engineer_client(session: Session) -> Iterator[TestClient]:
+    """Пользователь только с ролью инженера (без admin)."""
+    from hdms.api.deps import get_db, get_settings
+    from hdms.main import create_app
+
+    settings = Settings(
+        env="test",
+        database_url="postgresql+psycopg://invalid/invalid",
+        token_pepper="test-pepper",
+        emergency_admin_login="engineer",
+        emergency_admin_password="eng-token",
+        emergency_admin_roles=("engineer",),
+        _env_file=None,
+    )
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: settings
+
+    def _db() -> Iterator[Session]:
+        yield session
+
+    app.dependency_overrides[get_db] = _db
+    with TestClient(app, raise_server_exceptions=False) as c:
+        yield c

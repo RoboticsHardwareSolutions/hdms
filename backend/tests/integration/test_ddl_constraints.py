@@ -17,21 +17,24 @@ def basics(session: Session) -> dict[str, int]:
         text("INSERT INTO app_user (login, full_name) VALUES ('u1', 'User One') RETURNING user_id")
     ).scalar_one()
     session.execute(text("INSERT INTO project (project_code, title) VALUES ('GA', 'GA')"))
-    session.execute(
-        text(
-            "INSERT INTO item_group (project_code, item_type, group_code, title) VALUES ('GA','D','32','Детали')"
+    for t, g in (("D", "32"), ("A", "GF")):
+        session.execute(
+            text(
+                "INSERT INTO item_group (project_code, item_type, group_code, title) "
+                "VALUES ('GA', :t, :g, 'Группа')"
+            ),
+            {"t": t, "g": g},
         )
-    )
     return {"user_id": uid}
 
 
-def _item(session: Session, user_id: int, seq: int) -> int:
+def _item(session: Session, user_id: int, seq: int, item_type: str = "D", group: str = "32") -> int:
     return session.execute(
         text(
             "INSERT INTO item_master (project_code, item_type, group_code, sequence_number, name, created_by) "
-            "VALUES ('GA','D','32', :seq, 'Деталь', :u) RETURNING item_id"
+            "VALUES ('GA', :t, :g, :seq, 'Деталь', :u) RETURNING item_id"
         ),
-        {"seq": seq, "u": user_id},
+        {"t": item_type, "g": group, "seq": seq, "u": user_id},
     ).scalar_one()
 
 
@@ -58,7 +61,9 @@ def test_display_sku_is_generated(basics: dict[str, int], session: Session) -> N
 
 
 def test_structure_line_needs_exactly_one_child(basics: dict[str, int], session: Session) -> None:
-    item = _item(session, basics["user_id"], 1)
+    item = _item(
+        session, basics["user_id"], 1, item_type="A", group="GF"
+    )  # состав есть только у A/E/B/C
     rev = _revision(session, item, basics["user_id"])
     with pytest.raises(IntegrityError, match="chk_one_child"), session.begin_nested():
         session.execute(

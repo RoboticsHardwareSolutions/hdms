@@ -1,7 +1,7 @@
 """Alembic environment. URL — из main option (задаёт hdms.db.migrate) или из HDMS_DATABASE_URL.
 
-ORM-модели появятся в MVP-1; до тех пор ``target_metadata = None`` и
-``alembic revision --autogenerate`` запрещён: с пустым metadata он сгенерирует DROP всех таблиц.
+``target_metadata = Base.metadata`` — все модели Приложения A;
+``alembic check`` в CI сверяет модель с базой.
 """
 
 from __future__ import annotations
@@ -9,11 +9,14 @@ from __future__ import annotations
 import sys
 from logging.config import fileConfig
 from pathlib import Path
+from typing import Any
 
 from alembic import context
-from sqlalchemy import engine_from_config, pool
+from sqlalchemy import Index, engine_from_config, pool
 
 from hdms.core.config import get_settings
+from hdms.db import models  # noqa: F401  — регистрирует все таблицы в metadata
+from hdms.db.base import Base
 
 config = context.config
 
@@ -28,7 +31,15 @@ if _src.is_dir() and str(_src) not in sys.path:
 url = config.get_main_option("sqlalchemy.url") or get_settings().database_url
 config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
 
-target_metadata = None  # MVP-1: Base.metadata
+target_metadata = Base.metadata
+
+
+def _include_object(obj: Any, name: Any, type_: Any, reflected: Any, compare_to: Any) -> bool:
+    # trgm-индексы заданы выражением: PostgreSQL нормализует текст иначе, чем модель
+    is_trgm = (
+        type_ == "index" and isinstance(obj, Index) and obj.name and str(obj.name).endswith("_trgm")
+    )
+    return not is_trgm
 
 
 def run_migrations_offline() -> None:
@@ -50,7 +61,13 @@ def run_migrations_online() -> None:
         poolclass=pool.NullPool,
     )
     with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
+        context.configure(
+            connection=connection,
+            target_metadata=target_metadata,
+            compare_type=True,
+            # trgm-индексы заданы выражением: PostgreSQL нормализует текст иначе, чем модель
+            include_object=_include_object,
+        )
         with context.begin_transaction():
             context.run_migrations()
     connectable.dispose()

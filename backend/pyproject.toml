@@ -47,6 +47,8 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 "src/hdms/db/migrations/versions/*.py" = ["E501"]
 # В тестах длинные SQL-константы читаются хуже с переносами
 "tests/**" = ["E501"]
+# Декларативные колонки SQLAlchemy — по одной строке на колонку
+"src/hdms/db/models.py" = ["E501"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["hdms"]

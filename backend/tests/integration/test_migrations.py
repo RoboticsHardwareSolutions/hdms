@@ -78,5 +78,10 @@ def test_component_mpn_is_unique_constraint(tx_conn: Connection) -> None:
     assert count == 1
 
 
-def test_alembic_is_at_0001(tx_conn: Connection) -> None:
-    assert tx_conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0001"
+def test_alembic_head(tx_conn: Connection) -> None:
+    from alembic.script import ScriptDirectory
+
+    from hdms.db.migrate import alembic_config
+
+    head = ScriptDirectory.from_config(alembic_config("")).get_current_head()
+    assert tx_conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == head
