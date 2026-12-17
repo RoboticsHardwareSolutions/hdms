@@ -1,0 +1,20 @@
+# BuildKit per-Dockerfile ignore (context = repo root). Everything except frontend/ is excluded.
+.git
+.github
+.idea
+.vscode
+.run
+backend
+deploy
+tools
+**/node_modules
+**/dist
+**/.venv
+**/__pycache__
+**/.DS_Store
+.env
+.env.*
+!.env.example
+var
+frontend/.vite
+frontend/coverage

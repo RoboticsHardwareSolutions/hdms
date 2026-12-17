@@ -1,0 +1,26 @@
+# Контекст — корень репозитория; для образа нужны только frontend/ и deploy/caddy/Caddyfile
+**/node_modules
+**/.venv
+**/__pycache__
+**/.git
+**/.env
+**/.env.*
+**/.mypy_cache
+**/.ruff_cache
+**/.pytest_cache
+frontend/dist
+.git
+.github
+.run
+backend
+tools
+deploy/backup
+deploy/openldap
+deploy/postgres
+deploy/docs
+deploy/compose.*
+deploy/Taskfile.yml
+deploy/.env.prod.example
+deploy/caddy/tls
+deploy/caddy/Dockerfile
+deploy/caddy/Dockerfile.dockerignore

@@ -1,0 +1,3 @@
+# Пример: свой wildcard-сертификат. Скопировать в custom.conf (он в .gitignore), HDMS_SITE_ADDRESS=https://<имя>.
+# Файлы сертификата — на mini в HDMS_CERTS_DIR (по умолчанию ./certs), chmod 600.
+# tls /certs/fullchain.pem /certs/privkey.pem

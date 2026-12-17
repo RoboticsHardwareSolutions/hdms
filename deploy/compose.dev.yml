@@ -1,0 +1,145 @@
+# Dev-инфраструктура HDMS: PostgreSQL, S3 (RustFS), OpenLDAP. Сами приложения — на хосте
+# (task dev:backend / task dev:frontend). Запуск из корня репо: task dev:up
+# (= docker compose -f deploy/compose.dev.yml --env-file .env up -d)
+name: hdms-dev
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: hdms
+      POSTGRES_USER: hdms
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD в .env}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      # выполняется только при пустом volume — после правки скрипта нужен task dev:reset
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hdms -d hdms"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # S3-совместимое хранилище (REQ-NF-02). MinIO недоступен как образ с 2025 г.
+  s3:
+    image: rustfs/rustfs:1.0.7
+    depends_on:
+      s3-vol-perms:
+        condition: service_completed_successfully
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:?задайте S3_ACCESS_KEY в .env}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:?задайте S3_SECRET_KEY в .env}
+      RUSTFS_OBS_LOG_DIRECTORY: /logs
+    ports:
+      - "${S3_PORT:-9000}:9000"
+      - "${S3_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - s3_data:/data
+      - s3_logs:/logs
+    healthcheck:
+      test: ["CMD", "sh", "-ec", "curl -fsS --connect-timeout 3 --max-time 5 http://127.0.0.1:9000/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  # RustFS работает от uid 10001 — именованные volume нужно отдать ему
+  s3-vol-perms:
+    image: alpine:3.22
+    network_mode: none
+    volumes:
+      - s3_data:/data
+      - s3_logs:/logs
+    command: >
+      sh -ec 'for d in /data /logs; do [ "$$(stat -c %u:%g "$$d")" = "10001:10001" ] || chown -R 10001:10001 "$$d"; done; echo "volume permissions ok"'
+    restart: "no"
+
+  # One-shot: создаёт бакет hdms-files образом backend (python -m hdms.core.storage ensure-bucket)
+  s3-init:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        for i in $$(seq 1 30); do
+          python -m hdms.core.storage ensure-bucket && exit 0
+          echo "s3 недоступен, попытка $$i"; sleep 2
+        done; exit 1
+    environment:
+      HDMS_ENV: local
+      HDMS_STORAGE_BACKEND: s3
+      HDMS_S3_ENDPOINT_URL: http://s3:9000
+      HDMS_S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      HDMS_S3_SECRET_KEY: ${S3_SECRET_KEY}
+      HDMS_S3_BUCKET: ${HDMS_S3_BUCKET:-hdms-files}
+    depends_on:
+      s3:
+        condition: service_healthy
+    restart: "no"
+
+  # OpenLDAP 2.6 (osixia/openldap 2.x: не-root, внутренние порты 3890/6360, пароли только хешами).
+  # Dev: plain ldap:// на localhost:1389. Пользователи и группы ролей — openldap/ldif/*.ldif
+  openldap:
+    image: osixia/openldap:2.6.15
+    hostname: openldap
+    environment:
+      OPENLDAP_BOOTSTRAP_ORGANIZATION: ${LDAP_ORGANIZATION:-HDMS}
+      OPENLDAP_BOOTSTRAP_SUFFIX: ${LDAP_SUFFIX:?задайте LDAP_SUFFIX в .env}
+      OPENLDAP_BOOTSTRAP_DATA_ROOT_PASSWORD_HASHED: ${LDAP_ADMIN_PASSWORD_HASHED:?задайте LDAP_ADMIN_PASSWORD_HASHED в .env}
+      OPENLDAP_BOOTSTRAP_DATA_TREE: "true" # ou=users, ou=groups, ou=services
+      OPENLDAP_BOOTSTRAP_MEMBEROF: "true"
+    ports:
+      - "${LDAP_PORT:-1389}:3890"
+    volumes:
+      - ldap_conf:/etc/openldap/slapd.d
+      - ldap_data:/var/lib/openldap/openldap-data
+      - ldap_backups:/var/lib/openldap/openldap-backups
+      # bootstrap выполняется только при пустых volume; файлы — только при первом старте
+      - ./openldap/ldif:/container/services/openldap-bootstrap/assets/ldif/data/custom:ro
+    healthcheck:
+      # анонимный поиск по базе v2 не отдаёт (ACL): проверяем root DSE — slapd поднялся и держит наш suffix
+      test: ["CMD-SHELL", "ldapsearch -x -H ldap://localhost:3890 -LLL -b '' -s base namingContexts 2>/dev/null | grep -q 'namingContexts: ${LDAP_SUFFIX}'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  # Инструменты бэкапа/восстановления (REQ-NF-05): task ops:restore-test
+  backup:
+    build: ./backup
+    profiles: ["tools"]
+    environment:
+      PGHOST: postgres
+      PGUSER: hdms
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: hdms
+      BACKUP_DIR: /backup
+      RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+      HDMS_S3_BUCKET: ${HDMS_S3_BUCKET:-hdms-files}
+      RCLONE_CONFIG_HDMS_TYPE: s3
+      RCLONE_CONFIG_HDMS_PROVIDER: Other
+      RCLONE_CONFIG_HDMS_ENDPOINT: http://s3:9000
+      RCLONE_CONFIG_HDMS_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
+      RCLONE_CONFIG_HDMS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
+    volumes:
+      - ../var/backup:/backup
+    depends_on:
+      postgres:
+        condition: service_healthy
+      s3:
+        condition: service_healthy
+
+volumes:
+  pg_data:
+  s3_data:
+  s3_logs:
+  ldap_conf:
+  ldap_data:
+  ldap_backups:

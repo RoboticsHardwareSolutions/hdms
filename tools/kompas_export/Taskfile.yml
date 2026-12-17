@@ -1,0 +1,38 @@
+version: '3'
+
+# Скрипт выгрузки из КОМПАС-3D (Приложение B ТЗ). Работает только в Windows VM с КОМПАС (Parallels):
+#   uv sync            — Windows-venv (общий с Mac невозможен)
+#   uv run python -m hdms_kompas_export --dry-run --out payload.json
+#   PLM_API_URL=http://10.211.55.2:8000/api/v1/import — Mac виден из VM по адресу шлюза
+tasks:
+  sync:
+    desc: Установить зависимости (Windows VM)
+    dir: '{{.TASKFILE_DIR}}'
+    cmds:
+      - uv sync --frozen
+
+  test:
+    desc: Тесты без КОМПАС (FakePart) — работают и на Mac
+    dir: '{{.TASKFILE_DIR}}'
+    cmds:
+      - uv run pytest -m "not kompas"
+
+  test:kompas:
+    desc: Интеграционные тесты с живым КОМПАС (только Windows VM, открыт тестовый .a3d)
+    dir: '{{.TASKFILE_DIR}}'
+    cmds:
+      - uv run pytest -m kompas
+
+  export:
+    desc: "Выгрузка состава активной сборки: task kompas:export OUT=payload.json DRY=1"
+    dir: '{{.TASKFILE_DIR}}'
+    cmds:
+      - |
+        PLM_API_URL="${PLM_API_URL:-http://10.211.55.2:8000/api/v1/import}" \
+        uv run python -m hdms_kompas_export {{if .DRY}}--dry-run{{end}} --out '{{.OUT | default "payload.json"}}'
+
+  clean:
+    desc: Удалить .venv и кэши
+    dir: '{{.TASKFILE_DIR}}'
+    cmds:
+      - rm -rf .venv .pytest_cache .ruff_cache

@@ -1,0 +1,36 @@
+# --- secrets: never commit ---
+.env
+.env.*
+!.env.example
+!.env.prod.example
+deploy/caddy/tls/*.conf
+!deploy/caddy/tls/.gitkeep
+deploy/openldap/certs/*
+!deploy/openldap/certs/.gitkeep
+hdms-root.crt
+
+# --- python ---
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+*.egg-info/
+build/
+!frontend/dist/
+
+# --- node / frontend ---
+node_modules/
+frontend/dist/
+frontend/.vite/
+
+# --- local data ---
+var/
+*.log
+.DS_Store
+
+# --- IDE ---
+.idea/
+!.run/
+.vscode/

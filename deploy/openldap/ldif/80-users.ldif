@@ -1,0 +1,35 @@
+# Dev-пользователи HDMS (пароль = uid). Пароль — {SSHA}-хеш: slappasswd -h '{SSHA}' -s engineer1
+# Родительские ou=users,ou=groups создаёт bootstrap (OPENLDAP_BOOTSTRAP_DATA_TREE=true).
+# Файлы применяются только при первом старте с пустыми volume (task dev:reset).
+
+dn: uid=reader1,ou=users,dc=hdms,dc=local
+objectClass: inetOrgPerson
+cn: Reader One
+sn: One
+uid: reader1
+mail: reader1@hdms.local
+userPassword: {SSHA}C+JOnUhlugnvXjJp2ausolag70qAPN4X
+
+dn: uid=engineer1,ou=users,dc=hdms,dc=local
+objectClass: inetOrgPerson
+cn: Engineer One
+sn: One
+uid: engineer1
+mail: engineer1@hdms.local
+userPassword: {SSHA}AkvO3LZJAOf8MGqEOGzU84HU11mzn0g7
+
+dn: uid=approver1,ou=users,dc=hdms,dc=local
+objectClass: inetOrgPerson
+cn: Approver One
+sn: One
+uid: approver1
+mail: approver1@hdms.local
+userPassword: {SSHA}0RpGNHKjJq5dYOeEH35wNcfHEifMBnJs
+
+dn: uid=admin1,ou=users,dc=hdms,dc=local
+objectClass: inetOrgPerson
+cn: Admin One
+sn: One
+uid: admin1
+mail: admin1@hdms.local
+userPassword: {SSHA}LPqTt5dJJeqUGZGttVRobxHpqm77jq/n

@@ -1,0 +1,47 @@
+{
+  "app": {
+    "title": "HDMS"
+  },
+  "lang": {
+    "ru": "Русский",
+    "en": "English",
+    "label": "Язык"
+  },
+  "nav": {
+    "home": "Главная",
+    "treeDemo": "Демо дерева"
+  },
+  "home": {
+    "title": "HDMS — электронная структура изделия",
+    "subtitle": "Каркас: backend, auth-заглушка и двуязычный UI. Функционал MVP-1 — в следующих PR.",
+    "backendStatus": "Состояние backend",
+    "liveness": "Liveness",
+    "readiness": "Readiness (БД)",
+    "me": "Текущий пользователь",
+    "anonymous": "аноним",
+    "unknown": "проверка…",
+    "ok": "ok",
+    "unavailable": "недоступен"
+  },
+  "tree": {
+    "title": "Демо дерева BOM",
+    "subtitle": "100% BOM по сценарию приёмки §14 на мок-данных: tree-table Element Plus, колонки — количество, источник, RefDes, правило склейки.",
+    "columns": {
+      "sku": "Артикул / MPN",
+      "name": "Наименование",
+      "qty": "Кол-во",
+      "uom": "Ед.",
+      "source": "Источник",
+      "refdes": "RefDes",
+      "mergeRule": "Правило склейки",
+      "rule": "Правило применимости",
+      "warnings": "Предупреждения"
+    }
+  },
+  "source": {
+    "MCAD": "MCAD",
+    "ECAD_QET": "ECAD · QET",
+    "ECAD_ALTIUM": "ECAD · Altium",
+    "MANUAL": "Ручная"
+  }
+}

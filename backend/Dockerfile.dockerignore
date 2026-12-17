@@ -1,0 +1,24 @@
+# BuildKit: контекст — корень репозитория, в образ backend попадает только необходимое
+**/.venv
+**/node_modules
+**/__pycache__
+**/.git
+**/.env
+**/.env.*
+**/.mypy_cache
+**/.ruff_cache
+**/.pytest_cache
+**/*.log
+.git
+.github
+.run
+frontend
+tools
+backend/tests
+deploy/compose.*
+deploy/backup
+deploy/caddy
+deploy/openldap
+deploy/postgres
+deploy/Taskfile.yml
+deploy/docs

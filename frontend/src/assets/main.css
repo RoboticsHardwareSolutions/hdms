@@ -1,0 +1,32 @@
+/* Minimal global styles on top of Element Plus; the real design lands with REQ-UI-01…06. */
+:root {
+  color-scheme: light;
+}
+
+body {
+  margin: 0;
+  font-family:
+    Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    'Helvetica Neue',
+    Arial,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.page {
+  max-width: 1400px;
+}
+
+.page h1 {
+  font-size: 22px;
+  margin: 0 0 4px;
+}
+
+.muted {
+  color: var(--el-text-color-secondary);
+  margin: 0 0 16px;
+}

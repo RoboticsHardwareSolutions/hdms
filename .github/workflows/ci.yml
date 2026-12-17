@@ -1,0 +1,188 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  UV_FROZEN: "1"
+  UV_PYTHON: "3.12"
+  UV_LINK_MODE: copy
+
+jobs:
+  backend-lint:
+    name: backend / ruff + mypy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --frozen
+        working-directory: backend
+      - run: uv run ruff check .
+        working-directory: backend
+      - run: uv run ruff format --check .
+        working-directory: backend
+      - run: uv run mypy
+        working-directory: backend
+
+  backend-test:
+    name: backend / pytest (PostgreSQL 16 + RustFS)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: hdms_test
+          POSTGRES_USER: hdms
+          POSTGRES_PASSWORD: ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U hdms -d hdms_test"
+          --health-interval 5s --health-timeout 3s --health-retries 12
+      s3:
+        image: rustfs/rustfs:1.0.7
+        env:
+          RUSTFS_VOLUMES: /tmp
+          RUSTFS_ACCESS_KEY: ci
+          RUSTFS_SECRET_KEY: cici12345
+        ports: ["9000:9000"]
+        options: >-
+          --health-cmd "curl -fsS http://127.0.0.1:9000/health/ready || exit 1"
+          --health-interval 10s --health-timeout 5s --health-retries 12
+    env:
+      HDMS_ENV: test
+      HDMS_DATABASE_URL: postgresql+psycopg://hdms:ci@localhost:5432/hdms_test
+      HDMS_TEST_DATABASE_URL: postgresql+psycopg://hdms:ci@localhost:5432/hdms_test
+      HDMS_TOKEN_PEPPER: ci-pepper
+      HDMS_EMERGENCY_ADMIN_PASSWORD: ci-admin
+      HDMS_S3_ENDPOINT_URL: http://localhost:9000
+      HDMS_S3_ACCESS_KEY: ci
+      HDMS_S3_SECRET_KEY: cici12345
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --frozen
+        working-directory: backend
+      - run: uv run pytest -m "not s3"
+        working-directory: backend
+      - run: uv run pytest -m s3
+        working-directory: backend
+        continue-on-error: true # marker s3 появится в MVP-1 вместе с реализацией хранилища
+
+  openapi-sync:
+    name: openapi.json и schema.d.ts актуальны
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: uv sync --frozen
+        working-directory: backend
+      - run: npm ci --no-fund --no-audit
+        working-directory: frontend
+      - run: uv run python -m hdms.openapi ../frontend/openapi.json
+        working-directory: backend
+      - run: npm run openapi:types
+        working-directory: frontend
+      - run: git diff --exit-code -- frontend/openapi.json frontend/src/api/schema.d.ts
+
+  frontend:
+    name: frontend / eslint + vue-tsc + vitest + build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-fund --no-audit
+        working-directory: frontend
+      - run: npm run lint
+        working-directory: frontend
+      - run: npm run typecheck
+        working-directory: frontend
+      - run: npm run test
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+
+  kompas-tool:
+    name: kompas_export / ruff + pytest (FakePart)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: tools/kompas_export/uv.lock
+      - run: uv sync --frozen
+        working-directory: tools/kompas_export
+      - run: uv run ruff check .
+        working-directory: tools/kompas_export
+      - run: uv run pytest -m "not kompas"
+        working-directory: tools/kompas_export
+
+  docker-build:
+    name: docker build ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux/amd64
+          - os: ubuntu-24.04-arm
+            platform: linux/arm64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: backend/Dockerfile
+          platforms: ${{ matrix.platform }}
+          push: false
+          load: ${{ matrix.platform == 'linux/amd64' }}
+          tags: hdms-backend:ci
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/caddy/Dockerfile
+          platforms: ${{ matrix.platform }}
+          push: false
+          cache-from: type=gha,scope=caddy
+          cache-to: type=gha,mode=max,scope=caddy
+      - uses: docker/build-push-action@v6
+        with:
+          context: deploy/backup
+          push: false
+          platforms: ${{ matrix.platform }}
+          cache-from: type=gha,scope=backup
+          cache-to: type=gha,mode=max,scope=backup
+      - name: Smoke (amd64 only)
+        if: matrix.platform == 'linux/amd64'
+        run: docker run --rm --entrypoint python hdms-backend:ci -c "import hdms.main; print('import ok')"

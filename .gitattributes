@@ -1,0 +1,31 @@
+* text=auto eol=lf
+
+*.sh        text eol=lf
+*.ldif      text eol=lf
+*.conf      text eol=lf
+Taskfile.yml text eol=lf
+Caddyfile   text eol=lf
+*.py        text eol=lf
+*.yml       text eol=lf
+*.yaml      text eol=lf
+*.json      text eol=lf
+*.ts        text eol=lf
+*.vue       text eol=lf
+*.css       text eol=lf
+*.md        text eol=lf
+
+# binary assets
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.bmp  binary
+*.ico  binary
+*.pdf  binary
+*.a3d  binary
+*.m3d  binary
+*.docx binary
+*.xlsx binary
+
+# source fixtures from CAD tools keep their original bytes/encoding (cp1251, CRLF, BOM)
+backend/tests/fixtures/** -text
+tools/kompas_export/tests/golden/** -text

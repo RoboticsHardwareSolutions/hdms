@@ -1,0 +1,67 @@
+version: '3'
+
+
+tasks:
+  sync:
+    desc: Установить зависимости (uv sync --frozen)
+    cmds:
+      - uv sync --frozen
+
+  dev:
+    desc: API с hot reload на 0.0.0.0:8000 (0.0.0.0 — чтобы Parallels VM с КОМПАС видела API)
+    cmds:
+      - uv run uvicorn hdms.main:app --reload --host 0.0.0.0 --port 8000
+
+  migrate:
+    desc: Применить миграции до head
+    cmds:
+      - uv run alembic upgrade head
+
+  revision:
+    desc: Новая ручная миграция — task backend:revision m="add table" (autogenerate запрещён, пока нет ORM-моделей)
+    cmds:
+      - uv run alembic revision -m "{{.m}}"
+    requires:
+      vars: [m]
+
+  seed:
+    desc: Dev-данные — аварийный админ, проект GA и группы из сценария приёмки §14
+    cmds:
+      - uv run python -m hdms.seed
+
+  test:
+    desc: Unit-тесты без БД
+    cmds:
+      - uv run pytest -m "not integration"
+
+  test:integration:
+    desc: Интеграционные тесты (нужны task dev:up и task migrate)
+    cmds:
+      - uv run pytest -m integration
+
+  lint:
+    desc: ruff check + format --check
+    cmds:
+      - uv run ruff check .
+      - uv run ruff format --check .
+
+  fmt:
+    desc: ruff format + check --fix
+    cmds:
+      - uv run ruff format .
+      - uv run ruff check --fix .
+
+  typecheck:
+    desc: mypy --strict (src/)
+    cmds:
+      - uv run mypy
+
+  openapi:
+    desc: Экспорт OpenAPI в ../frontend/openapi.json
+    cmds:
+      - uv run python -m hdms.openapi ../frontend/openapi.json
+
+  clean:
+    desc: Удалить .venv и кэши
+    cmds:
+      - rm -rf .venv .mypy_cache .ruff_cache .pytest_cache

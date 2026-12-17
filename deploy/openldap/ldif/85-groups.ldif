@@ -1,0 +1,26 @@
+# Группы ролей HDMS (REQ-ROLE-03): соответствие «группа → роль» хранится в системе (ldap_group_role).
+# Пользователи должны быть созданы раньше (80-users.ldif) — overlay memberof обновляет их записи.
+
+dn: cn=hdms-reader,ou=groups,dc=hdms,dc=local
+objectClass: groupOfNames
+cn: hdms-reader
+description: Читатель — просмотр реестра, составов, BOM и выгрузок
+member: uid=reader1,ou=users,dc=hdms,dc=local
+
+dn: cn=hdms-engineer,ou=groups,dc=hdms,dc=local
+objectClass: groupOfNames
+cn: hdms-engineer
+description: Инженер — артикулы, ревизии, импорт, состав продукта
+member: uid=engineer1,ou=users,dc=hdms,dc=local
+
+dn: cn=hdms-approver,ou=groups,dc=hdms,dc=local
+objectClass: groupOfNames
+cn: hdms-approver
+description: Утверждающий — перевод ревизий в Approved
+member: uid=approver1,ou=users,dc=hdms,dc=local
+
+dn: cn=hdms-admin,ou=groups,dc=hdms,dc=local
+objectClass: groupOfNames
+cn: hdms-admin
+description: Администратор — пользователи, роли, справочники, настройки импорта
+member: uid=admin1,ou=users,dc=hdms,dc=local

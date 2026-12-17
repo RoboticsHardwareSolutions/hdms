@@ -1,0 +1,47 @@
+{
+  "app": {
+    "title": "HDMS"
+  },
+  "lang": {
+    "ru": "Русский",
+    "en": "English",
+    "label": "Language"
+  },
+  "nav": {
+    "home": "Home",
+    "treeDemo": "Tree demo"
+  },
+  "home": {
+    "title": "HDMS — electronic structure of the product",
+    "subtitle": "Scaffold: backend, auth stub and a bilingual UI. MVP-1 features arrive in following PRs.",
+    "backendStatus": "Backend status",
+    "liveness": "Liveness",
+    "readiness": "Readiness (DB)",
+    "me": "Current user",
+    "anonymous": "anonymous",
+    "unknown": "checking…",
+    "ok": "ok",
+    "unavailable": "unavailable"
+  },
+  "tree": {
+    "title": "BOM tree demo",
+    "subtitle": "100% BOM for the acceptance scenario §14 on mock data: Element Plus tree-table with quantity, source, RefDes and merge rule columns.",
+    "columns": {
+      "sku": "SKU / MPN",
+      "name": "Name",
+      "qty": "Qty",
+      "uom": "UoM",
+      "source": "Source",
+      "refdes": "RefDes",
+      "mergeRule": "Merge rule",
+      "rule": "Applicability rule",
+      "warnings": "Warnings"
+    }
+  },
+  "source": {
+    "MCAD": "MCAD",
+    "ECAD_QET": "ECAD · QET",
+    "ECAD_ALTIUM": "ECAD · Altium",
+    "MANUAL": "Manual"
+  }
+}

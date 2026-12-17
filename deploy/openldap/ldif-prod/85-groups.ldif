@@ -1,0 +1,26 @@
+# Prod: группы ролей HDMS (REQ-ROLE-03). Пользователей в них Администратор добавляет сам (ldapmodify).
+# groupOfNames требует хотя бы одного члена — им служит первый админ из 80-admin.ldif.template.
+
+dn: cn=hdms-reader,ou=groups,dc=hdms,dc=local
+objectClass: groupOfNames
+cn: hdms-reader
+description: Читатель — просмотр реестра, составов, BOM и выгрузок
+member: uid=admin1,ou=users,dc=hdms,dc=local
+
+dn: cn=hdms-engineer,ou=groups,dc=hdms,dc=local
+objectClass: groupOfNames
+cn: hdms-engineer
+description: Инженер — артикулы, ревизии, импорт, состав продукта
+member: uid=admin1,ou=users,dc=hdms,dc=local
+
+dn: cn=hdms-approver,ou=groups,dc=hdms,dc=local
+objectClass: groupOfNames
+cn: hdms-approver
+description: Утверждающий — перевод ревизий в Approved
+member: uid=admin1,ou=users,dc=hdms,dc=local
+
+dn: cn=hdms-admin,ou=groups,dc=hdms,dc=local
+objectClass: groupOfNames
+cn: hdms-admin
+description: Администратор — пользователи, роли, справочники, настройки импорта
+member: uid=admin1,ou=users,dc=hdms,dc=local

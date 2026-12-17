@@ -1,0 +1,78 @@
+version: '3'
+
+# Frontend tasks (plan §3). Every task runs in this directory regardless of where `task` is invoked,
+# so the root Taskfile may include it with or without `dir`.
+# Node 22 LTS обязателен (Vitest 5 / jsdom 30): nvm install 22 && nvm alias default 22
+# (или brew install node@22 + PATH). Проверяет задача node22 — зависимость остальных.
+
+tasks:
+  node22:
+    desc: Проверка версии Node — нужен 22 LTS
+    dir: '{{.TASKFILE_DIR}}'
+    silent: true
+    cmds:
+      - |
+        node -e 'const [a]=process.versions.node.split(".");process.exit(Number(a)>=22?0:1)' || {
+          echo "Нужен Node 22 LTS: nvm install 22 && nvm alias default 22 (или brew install node@22 и PATH)"; exit 1; }
+
+  ci:
+    desc: Установить зависимости точно по package-lock.json
+    dir: '{{.TASKFILE_DIR}}'
+    deps: [node22]
+    cmds:
+      - npm ci --no-fund --no-audit
+
+  dev:
+    desc: Vite dev server (прокси /api → backend:8000)
+    dir: '{{.TASKFILE_DIR}}'
+    deps: [node22]
+    cmds:
+      - npm run dev
+
+  test:
+    desc: Vitest, однократный прогон
+    dir: '{{.TASKFILE_DIR}}'
+    deps: [node22]
+    cmds:
+      - npm run test
+
+  lint:
+    desc: ESLint
+    dir: '{{.TASKFILE_DIR}}'
+    deps: [node22]
+    cmds:
+      - npm run lint
+
+  fmt:
+    desc: ESLint --fix
+    dir: '{{.TASKFILE_DIR}}'
+    deps: [node22]
+    cmds:
+      - npm run format
+
+  typecheck:
+    desc: vue-tsc --noEmit
+    dir: '{{.TASKFILE_DIR}}'
+    deps: [node22]
+    cmds:
+      - npm run typecheck
+
+  build:
+    desc: Прод-сборка SPA в dist/
+    dir: '{{.TASKFILE_DIR}}'
+    deps: [node22]
+    cmds:
+      - npm run build
+
+  openapi-types:
+    desc: Сгенерировать src/api/schema.d.ts из openapi.json (после task backend:openapi)
+    dir: '{{.TASKFILE_DIR}}'
+    deps: [node22]
+    cmds:
+      - npm run openapi:types
+
+  clean:
+    desc: Удалить node_modules, dist и кэши
+    dir: '{{.TASKFILE_DIR}}'
+    cmds:
+      - rm -rf node_modules dist .vite coverage

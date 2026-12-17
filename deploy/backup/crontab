@@ -1,0 +1,2 @@
+# Ежедневно 02:00 (TZ из окружения). Вывод — в stdout контейнера (docker compose logs backup).
+0 2 * * * /usr/local/bin/backup.sh >> /proc/1/fd/1 2>&1

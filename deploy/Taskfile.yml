@@ -1,0 +1,119 @@
+version: '3'
+
+# Инфраструктура и деплой (план §4–§6). Все пути — относительно каталога deploy/.
+# Переменные (DEPLOY_HOST, DEPLOY_DIR, REF) — из корневого .env или аргументом: task deploy REF=v1.2.0
+# Команды с `: ` и шаблонами — только в блочных скалярах (`|`), иначе YAML не разберёт.
+
+
+vars:
+  COMPOSE_DEV:
+    sh: echo "docker compose -f '{{.TASKFILE_DIR}}/compose.dev.yml' --env-file '{{.TASKFILE_DIR}}/../.env'"
+  # На mini compose запускается из корня checkout
+  COMPOSE_PROD: docker compose -f deploy/compose.prod.yml --env-file .env
+  DEPLOY_HOST:
+    sh: echo "${DEPLOY_HOST:-mini.local}"
+  DEPLOY_DIR:
+    sh: echo "${DEPLOY_DIR:-$HOME/hdms}"
+  REF:
+    sh: echo "${REF:-origin/main}"
+
+tasks:
+  dev:up:
+    desc: Поднять dev-инфраструктуру (postgres, RustFS, OpenLDAP) и дождаться healthy
+    cmds:
+      - '{{.COMPOSE_DEV}} up -d --remove-orphans'
+      - |
+        # compose --wait ругается на one-shot контейнеры (s3-init, s3-vol-perms), ждём сами
+        bad=1
+        for i in $(seq 1 90); do
+          bad=$({{.COMPOSE_DEV}} ps --status running --format '{{.Name}} {{.Health}}' | awk '$2 != "healthy"' || true)
+          [ -z "$bad" ] && break
+          sleep 2
+        done
+        if [ -n "$bad" ]; then echo "не healthy: $bad"; exit 1; fi
+        echo "infra healthy"
+      - '{{.COMPOSE_DEV}} ps -a'
+
+  dev:down:
+    desc: Остановить dev-инфраструктуру (данные остаются в volume)
+    cmds:
+      - '{{.COMPOSE_DEV}} down --remove-orphans'
+
+  dev:reset:
+    desc: "Снести dev-инфраструктуру вместе с данными (volume); после — task migrate && task seed"
+    cmds:
+      - '{{.COMPOSE_DEV}} down -v --remove-orphans'
+
+  dev:logs:
+    desc: Хвост логов dev-инфраструктуры
+    cmds:
+      - '{{.COMPOSE_DEV}} logs -f --tail=200'
+
+  build:
+    desc: Собрать все образы локально (backend, caddy+SPA, backup) — проверка перед deploy
+    cmds:
+      - docker build -f '{{.TASKFILE_DIR}}/../backend/Dockerfile' -t hdms-backend:local '{{.TASKFILE_DIR}}/..'
+      - docker build -f '{{.TASKFILE_DIR}}/caddy/Dockerfile' -t hdms-caddy:local '{{.TASKFILE_DIR}}/..'
+      - docker build -t hdms-backup:local '{{.TASKFILE_DIR}}/backup'
+
+  restore-test:
+    desc: "Проверка бэкапа/восстановления на dev: backup.sh, затем restore.sh в scratch-БД (REQ-NF-05)"
+    cmds:
+      - mkdir -p '{{.TASKFILE_DIR}}/../var/backup'
+      - '{{.COMPOSE_DEV}} --profile tools build backup'
+      - '{{.COMPOSE_DEV}} --profile tools run --rm backup backup.sh'
+      - '{{.COMPOSE_DEV}} --profile tools run --rm backup restore.sh'
+
+  prod:bootstrap:
+    desc: "Первый запуск на mini: checkout по deploy-ключу, .env из шаблона (chmod 600)"
+    cmds:
+      - |
+        ssh {{.DEPLOY_HOST}} 'set -eu; mkdir -p "{{.DEPLOY_DIR}}"; cd "{{.DEPLOY_DIR}}"; \
+          if [ ! -d .git ]; then git clone git@github.com:RoboticsHardwareSolutions/hdms.git . ; fi; \
+          if [ ! -f .env ]; then cat > .env; echo "Создан .env — заполните значения CHANGE_ME"; fi; \
+          chmod 600 .env' < '{{.TASKFILE_DIR}}/.env.prod.example'
+      - cmd: "echo 'Далее заполните .env на mini (хеши LDAP, пароли, BACKUP_HOST_DIR, HDMS_SITE_ADDRESS), затем task deploy'"
+  deploy:dry-run:
+    desc: Что изменится на mini — новые коммиты и валидация compose+env, без checkout и пересборки
+    cmds:
+      - |
+        ssh {{.DEPLOY_HOST}} 'set -eu; cd "{{.DEPLOY_DIR}}" && git fetch --tags --prune \
+          && echo "--- HEAD..{{.REF}} ---" && git log --oneline HEAD..{{.REF}} \
+          && {{.COMPOSE_PROD}} config --quiet && echo "compose config ok"'
+
+  deploy:
+    desc: "Деплой на mini по SSH: checkout REF → docker compose up -d --build (миграции — при старте backend)"
+    cmds:
+      - |
+        ssh {{.DEPLOY_HOST}} 'set -eu; cd "{{.DEPLOY_DIR}}" && git fetch --tags --prune \
+          && git checkout --detach {{.REF}} \
+          && {{.COMPOSE_PROD}} up -d --build --remove-orphans \
+          && {{.COMPOSE_PROD}} ps'
+      - cmd: "echo 'Готово. Проверка: curl http://{{.DEPLOY_HOST}}/healthz ; task ops:logs:prod'"
+  deploy:archive:
+    desc: "Fallback без deploy-ключа: git archive REF → ssh → tar, .env сохраняется, затем up -d --build"
+    cmds:
+      - |
+        git -C '{{.TASKFILE_DIR}}/..' archive --format=tar {{.REF}} | ssh {{.DEPLOY_HOST}} 'set -eu; d="{{.DEPLOY_DIR}}"; \
+          rm -rf "$d.new" && mkdir -p "$d.new" && tar -x -C "$d.new" \
+          && if [ -f "$d/.env" ]; then cp "$d/.env" "$d.new/.env"; else echo "НЕТ .env — скопируйте deploy/.env.prod.example в $d/.env и повторите"; exit 1; fi \
+          && rm -rf "$d.old" && mv "$d" "$d.old" && mv "$d.new" "$d" && cd "$d" \
+          && {{.COMPOSE_PROD}} up -d --build --remove-orphans'
+
+  backup-now:
+    desc: Внеплановый бэкап на mini
+    cmds:
+      - |
+        ssh {{.DEPLOY_HOST}} 'cd "{{.DEPLOY_DIR}}" && {{.COMPOSE_PROD}} exec -T backup backup.sh'
+
+  logs:prod:
+    desc: Логи prod на mini
+    cmds:
+      - |
+        ssh {{.DEPLOY_HOST}} 'cd "{{.DEPLOY_DIR}}" && {{.COMPOSE_PROD}} logs -f --tail=200'
+
+  prod:ps:
+    desc: Статус сервисов на mini
+    cmds:
+      - |
+        ssh {{.DEPLOY_HOST}} 'cd "{{.DEPLOY_DIR}}" && {{.COMPOSE_PROD}} ps'

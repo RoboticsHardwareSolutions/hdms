@@ -1,0 +1,10 @@
+# Prod: первый пользователь-администратор (uid=admin1). Пароль — хеш из .env
+# (LDAP_BOOTSTRAP_ADMIN_PASSWORD_HASHED). Применяется только при первом старте с пустыми volume.
+# Остальных пользователей Администратор заводит сам: см. deploy/openldap/README.md.
+
+dn: uid=admin1,ou=users,dc=hdms,dc=local
+objectClass: inetOrgPerson
+cn: HDMS Admin
+sn: Admin
+uid: admin1
+userPassword: ${LDAP_BOOTSTRAP_ADMIN_PASSWORD_HASHED}

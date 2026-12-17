@@ -1,0 +1,37 @@
+# HDMS: SPA + проксирование API. Адрес — из .env (HDMS_SITE_ADDRESS).
+# Сейчас — HTTP (http://hdms.lan). С wildcard-сертификатом: адрес https://<имя>,
+# а в caddy/tls/custom.conf кладётся одна строка:  tls /certs/fullchain.pem /certs/privkey.pem
+# (файлы — на хосте в HDMS_CERTS_DIR, монтируются read-only в /certs; после продления — caddy reload).
+# Caddy сам включит редирект 80→443. HSTS — только после того, как все клиенты перешли на HTTPS.
+
+{$HDMS_SITE_ADDRESS:http://hdms.lan} {
+	encode zstd gzip
+	header {
+		-Strict-Transport-Security
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+	}
+
+	handle /api/* {
+		reverse_proxy backend:8000
+	}
+	handle /healthz {
+		reverse_proxy backend:8000
+	}
+	handle /readyz {
+		reverse_proxy backend:8000
+	}
+	handle /docs* {
+		reverse_proxy backend:8000
+	}
+	handle /openapi.json {
+		reverse_proxy backend:8000
+	}
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+
+	import /etc/caddy/tls/*.conf
+}

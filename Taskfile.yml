@@ -1,0 +1,154 @@
+version: '3'
+
+# HDMS — единая точка входа (go-task 3.x). `task --list` — все задачи с описаниями.
+# Подзадачи — в Taskfile.yml папок backend/, frontend/, deploy/ (пространства backend:, frontend:, ops:)
+# и tools/kompas_export/ (kompas:). Переменные — из корневого .env.
+# В desc/cmds нельзя оставлять `: ` в некавыченном скаляре — YAML примет его за ключ.
+
+dotenv: ['.env']
+
+includes:
+  backend:
+    taskfile: ./backend/Taskfile.yml
+    dir: ./backend
+  frontend:
+    taskfile: ./frontend/Taskfile.yml
+    dir: ./frontend
+  ops:
+    taskfile: ./deploy/Taskfile.yml
+    dir: ./deploy
+  kompas:
+    taskfile: ./tools/kompas_export/Taskfile.yml
+    dir: ./tools/kompas_export
+
+tasks:
+  default:
+    desc: Список задач
+    cmds:
+      - task --list
+    silent: true
+
+  setup:
+    desc: "Подготовка dev-окружения: зависимости backend и frontend, .env из примера"
+    deps: [backend:sync, frontend:ci]
+    cmds:
+      - test -f .env || cp .env.example .env
+      - cmd: "echo 'Готово. Далее: task dev:up && task migrate && task seed'"
+  dev:up:
+    desc: Поднять dev-инфраструктуру (postgres, RustFS, OpenLDAP)
+    cmds:
+      - task ops:dev:up
+
+  dev:down:
+    desc: Остановить dev-инфраструктуру
+    cmds:
+      - task ops:dev:down
+
+  dev:reset:
+    desc: Снести dev-данные вместе с volume (потом task migrate && task seed)
+    cmds:
+      - task ops:dev:reset
+
+  dev:backend:
+    desc: "API с hot reload на http://0.0.0.0:8000 (docs — /docs)"
+    cmds:
+      - task backend:dev
+
+  dev:frontend:
+    desc: "Vite dev server на http://localhost:5173 (прокси /api → :8000)"
+    cmds:
+      - task frontend:dev
+
+  dev:
+    desc: Backend + frontend одновременно
+    cmds:
+      - task --parallel dev:backend dev:frontend
+
+  migrate:
+    desc: Применить миграции (alembic upgrade head)
+    cmds:
+      - task backend:migrate
+
+  seed:
+    desc: "Dev-данные: аварийный админ, проект GA, группы (§14)"
+    cmds:
+      - task backend:seed
+
+  openapi:
+    desc: "Экспорт OpenAPI из backend → frontend/openapi.json → frontend/src/api/schema.d.ts (коммитить оба)"
+    deps: [backend:sync, frontend:ci]
+    cmds:
+      - task backend:openapi
+      - task frontend:openapi-types
+
+  test:
+    desc: Все unit-тесты (backend + frontend)
+    deps: [backend:test, frontend:test]
+
+  test:integration:
+    desc: Интеграционные тесты backend (нужны task dev:up)
+    cmds:
+      - task backend:test:integration
+
+  lint:
+    desc: ruff + eslint
+    deps: [backend:lint, frontend:lint]
+
+  fmt:
+    desc: Автоформатирование (ruff format, eslint --fix)
+    deps: [backend:fmt, frontend:fmt]
+
+  typecheck:
+    desc: mypy (backend) + vue-tsc (frontend)
+    deps: [backend:typecheck, frontend:typecheck]
+
+  build:
+    desc: Собрать Docker-образы (backend, caddy+SPA, backup)
+    cmds:
+      - task ops:build
+
+  deploy:
+    desc: "Деплой на Mac mini: task deploy REF=v1.2.0 (по умолчанию origin/main)"
+    cmds:
+      - task ops:deploy "REF={{.REF}}"
+
+  deploy:dry-run:
+    desc: Что изменится на mini без применения
+    cmds:
+      - task ops:deploy:dry-run "REF={{.REF}}"
+
+  deploy:archive:
+    desc: Деплой без deploy-ключа (git archive по ssh)
+    cmds:
+      - task ops:deploy:archive "REF={{.REF}}"
+
+  prod:bootstrap:
+    desc: "Первый запуск на mini (checkout, .env из шаблона)"
+    cmds:
+      - task ops:prod:bootstrap
+
+  backup-now:
+    desc: Внеплановый бэкап на mini
+    cmds:
+      - task ops:backup-now
+
+  restore-test:
+    desc: "Проверка восстановления из дампа на dev (REQ-NF-05)"
+    cmds:
+      - task ops:restore-test
+
+  logs:
+    desc: Логи dev-инфраструктуры
+    cmds:
+      - task ops:dev:logs
+
+  logs:prod:
+    desc: Логи prod на mini
+    cmds:
+      - task ops:logs:prod
+
+  clean:
+    desc: "Удалить .venv, node_modules, dist, кэши, var/"
+    deps: [backend:clean, frontend:clean]
+    cmds:
+      - rm -rf var

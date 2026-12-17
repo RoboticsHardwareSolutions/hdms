@@ -1,0 +1,213 @@
+# Prod HDMS на одном хосте (Mac mini M4, Docker): Caddy + backend + PostgreSQL + RustFS + OpenLDAP + backup.
+# Запуск на хосте из корня checkout:  docker compose -f deploy/compose.prod.yml --env-file .env up -d --build
+# Относительные пути — от каталога deploy/. Секреты — в .env (chmod 600, не в git), шаблон — deploy/.env.prod.example.
+name: hdms
+
+x-logging: &json-logging
+  driver: json-file
+  options: { max-size: "20m", max-file: "5" }
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *json-logging
+    environment:
+      POSTGRES_DB: hdms
+      POSTGRES_USER: hdms
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD в .env}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hdms -d hdms"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  # S3-совместимое хранилище (REQ-NF-02); порты наружу не публикуем
+  s3:
+    image: rustfs/rustfs:1.0.7
+    restart: unless-stopped
+    logging: *json-logging
+    depends_on:
+      s3-vol-perms:
+        condition: service_completed_successfully
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:?задайте S3_ACCESS_KEY в .env}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:?задайте S3_SECRET_KEY в .env}
+      RUSTFS_OBS_LOG_DIRECTORY: /logs
+    volumes:
+      - s3_data:/data
+      - s3_logs:/logs
+    healthcheck:
+      test: ["CMD", "sh", "-ec", "curl -fsS --connect-timeout 3 --max-time 5 http://127.0.0.1:9000/health/ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  s3-vol-perms:
+    image: alpine:3.22
+    network_mode: none
+    logging: *json-logging
+    volumes:
+      - s3_data:/data
+      - s3_logs:/logs
+    command: >
+      sh -ec 'for d in /data /logs; do [ "$$(stat -c %u:%g "$$d")" = "10001:10001" ] || chown -R 10001:10001 "$$d"; done; echo "volume permissions ok"'
+    restart: "no"
+
+  s3-init:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    logging: *json-logging
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        for i in $$(seq 1 30); do
+          python -m hdms.core.storage ensure-bucket && exit 0
+          echo "s3 недоступен, попытка $$i"; sleep 2
+        done; exit 1
+    environment:
+      # HDMS_ENV=local: one-shot-задаче не нужны prod-секреты (validation Settings в prod требует pepper/админа)
+      HDMS_ENV: local
+      HDMS_STORAGE_BACKEND: s3
+      HDMS_S3_ENDPOINT_URL: http://s3:9000
+      HDMS_S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      HDMS_S3_SECRET_KEY: ${S3_SECRET_KEY}
+      HDMS_S3_BUCKET: ${HDMS_S3_BUCKET:-hdms-files}
+    depends_on:
+      s3:
+        condition: service_healthy
+    restart: "no"
+
+  # OpenLDAP: внутри compose-сети без TLS (решение Q13 — StartTLS включается вместе с HTTPS).
+  # 127.0.0.1:1636 → 6360 только для админ-проверок с самого mini (через ssh -L).
+  # Bootstrap LDIF — ldif-prod/ (группы ролей и первый админ по хешу из .env), только при первом старте.
+  openldap:
+    image: osixia/openldap:2.6.15
+    hostname: openldap
+    restart: unless-stopped
+    logging: *json-logging
+    environment:
+      OPENLDAP_BOOTSTRAP_ORGANIZATION: ${LDAP_ORGANIZATION:-HDMS}
+      OPENLDAP_BOOTSTRAP_SUFFIX: ${LDAP_SUFFIX:?задайте LDAP_SUFFIX в .env}
+      OPENLDAP_BOOTSTRAP_DATA_ROOT_PASSWORD_HASHED: ${LDAP_ADMIN_PASSWORD_HASHED:?задайте LDAP_ADMIN_PASSWORD_HASHED в .env}
+      OPENLDAP_BOOTSTRAP_CONFIG_ROOT_PASSWORD_HASHED: ${LDAP_CONFIG_PASSWORD_HASHED:-}
+      OPENLDAP_BOOTSTRAP_DATA_TREE: "true"
+      OPENLDAP_BOOTSTRAP_MEMBEROF: "true"
+    ports:
+      - "127.0.0.1:1636:6360"
+    volumes:
+      - ldap_conf:/etc/openldap/slapd.d
+      - ldap_data:/var/lib/openldap/openldap-data
+      - ldap_backups:/var/lib/openldap/openldap-backups
+      - ./openldap/ldif-prod:/container/services/openldap-bootstrap/assets/ldif/data/custom:ro
+    healthcheck:
+      # анонимный поиск по базе v2 не отдаёт (ACL): проверяем root DSE — slapd поднялся и держит наш suffix
+      test: ["CMD-SHELL", "ldapsearch -x -H ldap://localhost:3890 -LLL -b '' -s base namingContexts 2>/dev/null | grep -q 'namingContexts: ${LDAP_SUFFIX}'"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  backend:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    logging: *json-logging
+    # тот же файл, что и --env-file: по умолчанию корневой .env checkout; HDMS_ENV_FILE позволяет указать другой
+    env_file: ${HDMS_ENV_FILE:-../.env}
+    environment:
+      HDMS_ENV: prod
+      HDMS_LOG_JSON: "true"
+      HDMS_DATABASE_URL: postgresql+psycopg://hdms:${POSTGRES_PASSWORD}@postgres:5432/hdms
+      HDMS_STORAGE_BACKEND: s3
+      HDMS_S3_ENDPOINT_URL: http://s3:9000
+      HDMS_S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      HDMS_S3_SECRET_KEY: ${S3_SECRET_KEY}
+      HDMS_S3_BUCKET: ${HDMS_S3_BUCKET:-hdms-files}
+      HDMS_LDAP_URL: ldap://openldap:3890
+      HDMS_LDAP_BASE_DN: ${LDAP_SUFFIX}
+      HDMS_LDAP_BIND_DN: cn=admin,${LDAP_SUFFIX}
+      HDMS_LDAP_BIND_PASSWORD: ${LDAP_ADMIN_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      s3-init:
+        condition: service_completed_successfully
+      openldap:
+        condition: service_healthy
+    # HEALTHCHECK — в образе (backend/Dockerfile): GET /healthz
+
+  # Caddy: раздаёт SPA (собран в образ) и проксирует /api, /docs, healthchecks.
+  # Сейчас — HTTP (HDMS_SITE_ADDRESS=http://...); wildcard-сертификат позже: caddy/tls/custom.conf
+  caddy:
+    build:
+      context: ..
+      dockerfile: deploy/caddy/Dockerfile
+    restart: unless-stopped
+    logging: *json-logging
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      HDMS_SITE_ADDRESS: ${HDMS_SITE_ADDRESS:?задайте HDMS_SITE_ADDRESS в .env}
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+      - ./caddy/tls:/etc/caddy/tls:ro
+      - ${HDMS_CERTS_DIR:-./certs}:/certs:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # Ежедневный pg_dump + зеркало файлов в ~/HDMS-backup (Time Machine уносит папку), 30 дней (REQ-NF-05)
+  backup:
+    build: ./backup
+    restart: unless-stopped
+    logging: *json-logging
+    environment:
+      TZ: ${TZ:-Europe/Moscow}
+      PGHOST: postgres
+      PGUSER: hdms
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: hdms
+      BACKUP_DIR: /backup
+      RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+      HDMS_S3_BUCKET: ${HDMS_S3_BUCKET:-hdms-files}
+      RCLONE_CONFIG_HDMS_TYPE: s3
+      RCLONE_CONFIG_HDMS_PROVIDER: Other
+      RCLONE_CONFIG_HDMS_ENDPOINT: http://s3:9000
+      RCLONE_CONFIG_HDMS_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
+      RCLONE_CONFIG_HDMS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
+    volumes:
+      - ${BACKUP_HOST_DIR:?задайте BACKUP_HOST_DIR в .env (например /Users/<user>/HDMS-backup)}:/backup
+    depends_on:
+      postgres:
+        condition: service_healthy
+      s3:
+        condition: service_healthy
+
+volumes:
+  pg_data:
+  s3_data:
+  s3_logs:
+  ldap_conf:
+  ldap_data:
+  ldap_backups:
+  caddy_data:
+  caddy_config:
