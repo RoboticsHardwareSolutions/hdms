@@ -37,7 +37,7 @@ from hdms.db.base import Base
 ITEM_TYPES = ("P", "A", "D", "E", "B", "C", "G")
 ROLES = ("reader", "engineer", "approver", "admin")
 UOMS = ("шт", "м", "кг", "м2", "л")
-SOURCES = ("MCAD", "ECAD_QET", "ECAD_ALTIUM", "GENERIC", "MANUAL")
+SOURCES = ("MCAD", "ECAD", "PCB", "GENERIC", "MANUAL")  # ECAD — схема, PCB — плата
 
 SKU_EXPR = (
     "project_code || item_type || '.' || group_code || '.' || LPAD(sequence_number::text, 5, '0')"

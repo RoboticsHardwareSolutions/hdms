@@ -8,8 +8,8 @@ const { t } = useI18n()
 
 const sourceTagType: Record<BomSource, 'primary' | 'success' | 'warning' | 'info'> = {
   MCAD: 'primary',
-  ECAD_QET: 'success',
-  ECAD_ALTIUM: 'warning',
+  ECAD: 'success',
+  PCB: 'warning',
   MANUAL: 'info',
 }
 </script>

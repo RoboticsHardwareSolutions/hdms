@@ -163,3 +163,27 @@ def test_ldap_group_role_role_is_checked(basics: dict[str, int], session: Sessio
             ),
             {"u": basics["user_id"]},
         )
+
+
+def test_source_system_codes_are_mcad_ecad_pcb_generic_manual(
+    session: Session, basics: dict[str, int]
+) -> None:
+    """Коды источников (решение 2026-12-18): ECAD — схема, PCB — плата; старые ECAD_QET/ECAD_ALTIUM не принимаются."""
+    asm = _item(session, basics["user_id"], 5, item_type="A", group="GF")
+    rev = _revision(session, asm, basics["user_id"])
+    comp = session.execute(
+        text(
+            "INSERT INTO component (mpn, description) VALUES ('SRC-1', 'Проверка кодов') RETURNING component_id"
+        )
+    ).scalar_one()
+    insert = text(
+        "INSERT INTO structure_line (parent_rev_id, component_id, quantity, source_system) VALUES (:r, :c, 1, :s)"
+    )
+    delete = text("DELETE FROM structure_line WHERE parent_rev_id = :r AND source_system = :s")
+    for code in ("MCAD", "ECAD", "PCB", "GENERIC", "MANUAL"):
+        with session.begin_nested():
+            session.execute(insert, {"r": rev, "c": comp, "s": code})
+            session.execute(delete, {"r": rev, "s": code})
+    for old in ("ECAD_QET", "ECAD_ALTIUM"):
+        with pytest.raises(IntegrityError, match="source_system"), session.begin_nested():
+            session.execute(insert, {"r": rev, "c": comp, "s": old})

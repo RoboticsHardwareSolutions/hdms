@@ -45,8 +45,8 @@
   },
   "source": {
     "MCAD": "MCAD",
-    "ECAD_QET": "ECAD",
-    "ECAD_ALTIUM": "PCB",
+    "ECAD": "ECAD",
+    "PCB": "PCB",
     "MANUAL": "Ручная"
   },
   "common": {

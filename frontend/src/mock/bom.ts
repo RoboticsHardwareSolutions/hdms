@@ -2,7 +2,7 @@
  * Mock 100% BOM tree — the acceptance scenario of REQ.md §14 (steps 5, 7, 8, 10).
  * Used only by the tree-table demo; the real configurator (§7.4) replaces it in MVP-2.
  */
-export type BomSource = 'MCAD' | 'ECAD_QET' | 'ECAD_ALTIUM' | 'MANUAL'
+export type BomSource = 'MCAD' | 'ECAD' | 'PCB' | 'MANUAL'
 export type MergeRule = 'MAX' | 'MCAD' | 'ECAD' | 'SUM'
 
 export interface BomNode {
@@ -61,8 +61,8 @@ export const bomTree: BomNode[] = [
         refDes: [],
         warnings: [],
         children: [
-          { id: '17HS4401-qet', mpn: '17HS4401', name: 'Двигатель шаговый NEMA17', qty: 2, uom: 'шт', source: 'ECAD_QET', refDes: [], mergeRule: 'MAX', warnings: [] },
-          { id: 'ПуГВ-qet', mpn: 'Провод ПуГВ 0,75', name: 'Провод ПуГВ 0,75', qty: 50, uom: 'м', source: 'ECAD_QET', refDes: [], mergeRule: 'SUM', warnings: [] },
+          { id: '17HS4401-qet', mpn: '17HS4401', name: 'Двигатель шаговый NEMA17', qty: 2, uom: 'шт', source: 'ECAD', refDes: [], mergeRule: 'MAX', warnings: [] },
+          { id: 'ПуГВ-qet', mpn: 'Провод ПуГВ 0,75', name: 'Провод ПуГВ 0,75', qty: 50, uom: 'м', source: 'ECAD', refDes: [], mergeRule: 'SUM', warnings: [] },
         ],
       },
       {
@@ -76,7 +76,7 @@ export const bomTree: BomNode[] = [
         rule: 'WINTER_PACK and not CHIP_V2',
         warnings: [],
         children: [
-          { id: 'RC0603FR-0710KL', mpn: 'RC0603FR-0710KL', name: 'Резистор 10 кОм 0603', qty: 3, uom: 'шт', source: 'ECAD_ALTIUM', refDes: ['R1', 'R2', 'R5'], warnings: [] },
+          { id: 'RC0603FR-0710KL', mpn: 'RC0603FR-0710KL', name: 'Резистор 10 кОм 0603', qty: 3, uom: 'шт', source: 'PCB', refDes: ['R1', 'R2', 'R5'], warnings: [] },
         ],
       },
     ],
