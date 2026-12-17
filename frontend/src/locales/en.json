@@ -9,11 +9,16 @@
   },
   "nav": {
     "home": "Home",
+    "items": "Registry",
+    "generate": "SKU generator",
+    "components": "Components",
+    "tokens": "Tokens",
+    "admin": "Administration",
     "treeDemo": "Tree demo"
   },
   "home": {
     "title": "HDMS — electronic structure of the product",
-    "subtitle": "Scaffold: backend, auth stub and a bilingual UI. MVP-1 features arrive in following PRs.",
+    "subtitle": "MVP-1 registry: items, revisions, files, approval, component catalog.",
     "backendStatus": "Backend status",
     "liveness": "Liveness",
     "readiness": "Readiness (DB)",
@@ -43,5 +48,250 @@
     "ECAD_QET": "ECAD · QET",
     "ECAD_ALTIUM": "ECAD · Altium",
     "MANUAL": "Manual"
+  },
+  "common": {
+    "actions": {
+      "create": "Create",
+      "save": "Save",
+      "cancel": "Cancel",
+      "close": "Close",
+      "edit": "Edit",
+      "delete": "Delete",
+      "search": "Search",
+      "refresh": "Refresh",
+      "copy": "Copy",
+      "download": "Download",
+      "upload": "Upload",
+      "logout": "Log out",
+      "login": "Log in",
+      "createAnother": "Create another in the same group",
+      "showNext": "Show next number",
+      "approve": "Approve",
+      "deleteDraft": "Delete draft",
+      "newRevision": "New revision",
+      "revoke": "Revoke",
+      "issue": "Issue",
+      "whereUsed": "Where used",
+      "back": "Back",
+      "add": "Add",
+      "apply": "Apply"
+    },
+    "labels": {
+      "createdAt": "Created",
+      "name": "Name",
+      "qty": "Qty",
+      "uom": "UoM",
+      "note": "Note",
+      "status": "Status",
+      "type": "Type",
+      "project": "Project",
+      "group": "Group",
+      "sku": "SKU",
+      "search": "Search",
+      "sequence": "Number",
+      "repoUrl": "Repository",
+      "title": "Title",
+      "code": "Code",
+      "role": "Role",
+      "roles": "Roles",
+      "user": "User",
+      "action": "Action",
+      "payload": "Payload",
+      "date": "Date",
+      "file": "File",
+      "fileName": "File name",
+      "fileRole": "File role",
+      "size": "Size",
+      "sha256": "SHA-256",
+      "label": "Label",
+      "tokenId": "Token ID",
+      "lastUsed": "Last used",
+      "mpn": "MPN",
+      "manufacturer": "Manufacturer",
+      "description": "Description",
+      "analogs": "Analogs",
+      "mechatronic": "Mechatronics",
+      "revision": "Revision",
+      "changeNote": "Reason for change",
+      "noticeNumber": "Notice number",
+      "comment": "Comment",
+      "child": "Child",
+      "refdes": "RefDes",
+      "parent": "Parent",
+      "products": "Products",
+      "chains": "Chains to products",
+      "lines": "Lines",
+      "approvedAt": "Approved",
+      "createdAtShort": "Created",
+      "includeDeleted": "Show deleted",
+      "all": "All",
+      "select": "Select…",
+      "validFrom": "Valid from",
+      "validTo": "Valid to",
+      "rule": "Rule"
+    },
+    "empty": "No data",
+    "copied": "Copied to clipboard",
+    "copyFailed": "Could not copy",
+    "confirmDelete": "Delete? This cannot be undone.",
+    "confirmRevoke": "Revoke the token? Scripts using it will stop working.",
+    "confirmDeleteDraft": "Delete the draft revision? Its lines and files will be removed.",
+    "saved": "Saved",
+    "created": "Created",
+    "deleted": "Deleted",
+    "required": "Required field",
+    "loading": "Loading…"
+  },
+  "auth": {
+    "login": {
+      "title": "Sign in to HDMS",
+      "subtitle": "OpenLDAP account. The emergency administrator signs in with the password from the settings.",
+      "login": "Login",
+      "password": "Password",
+      "submit": "Sign in",
+      "error401": "Wrong login or password.",
+      "errorUnavailable": "Authentication service is unavailable. Try again later."
+    },
+    "user": {
+      "anonymous": "anonymous",
+      "local": "local account",
+      "ldap": "LDAP"
+    },
+    "logout": "Log out"
+  },
+  "errors": {
+    "generic": "Request failed",
+    "withStatus": "Error {status}: {message}",
+    "network": "Network unavailable"
+  },
+  "types": {
+    "P": "Product",
+    "A": "Assembly",
+    "D": "Part",
+    "E": "Electrical",
+    "B": "Board",
+    "C": "Cable",
+    "G": "Manual"
+  },
+  "statuses": {
+    "In_Development": "In development",
+    "Approved": "Approved",
+    "Obsolete": "Replaced"
+  },
+  "fileRoles": {
+    "model": "Model",
+    "drawing": "Drawing",
+    "schematic": "Schematic",
+    "pcb": "Board",
+    "manual": "Manual",
+    "other": "Other"
+  },
+  "roles": {
+    "reader": "Reader",
+    "engineer": "Engineer",
+    "approver": "Approver",
+    "admin": "Administrator"
+  },
+  "tokens": {
+    "title": "Personal tokens",
+    "subtitle": "Tokens for scripts (for example the KOMPAS export). Shown once, stored only as a hash.",
+    "issueTitle": "Issue token",
+    "issued": "Token issued — copy it now, it will not be shown again:",
+    "empty": "No tokens",
+    "revokeTitle": "Revoke token",
+    "emergencyHint": "The emergency administrator signs in via the login form to issue tokens."
+  },
+  "items": {
+    "title": "Registry",
+    "subtitle": "Items xxY.zz.nnnnn: search by SKU and name, filters by type, project and group.",
+    "createTitle": "New item",
+    "sequenceHint": "Leave empty — the generator assigns the number. Only an administrator sets it manually (REQ-ART-04).",
+    "rowDeleted": "deleted"
+  },
+  "itemForm": {
+    "project": "Project",
+    "type": "Type",
+    "group": "Group",
+    "name": "Name",
+    "uom": "UoM",
+    "sequence": "Number (optional)",
+    "repoUrl": "Repository (for E/B)",
+    "noGroups": "The project has no groups of this type — add them in Administration."
+  },
+  "item": {
+    "backTitle": "Registry",
+    "editTitle": "Edit item",
+    "deleteTitle": "Delete item",
+    "deleteHint": "Logical deletion; the number stays reserved (REQ-ART-05).",
+    "uomLocked": "The unit of measure cannot change once the item has revisions.",
+    "tabs": {
+      "revisions": "Revisions",
+      "lines": "Structure",
+      "files": "Files",
+      "whereUsed": "Where used",
+      "audit": "Audit log"
+    },
+    "revisions": {
+      "empty": "No revisions",
+      "newTitle": "New revision",
+      "newHint": "A copy of the last approved revision with the next code. The reason is mandatory when revisions already exist (FFF rule).",
+      "approveTitle": "Approve revision",
+      "approveHint": "Rejected without files, when children have no revisions or on a cycle (REQ-LC-08)."
+    },
+    "lines": {
+      "empty": "Structure is empty",
+      "editTitle": "Revision structure (manual lines)",
+      "editHint": "Only MANUAL lines are replaced; imported lines are kept. Columns: SKU or MPN, quantity, RefDes separated by commas.",
+      "addChild": "Add line",
+      "skuOrMpn": "SKU or MPN"
+    },
+    "files": {
+      "empty": "No files",
+      "uploadTitle": "Upload file",
+      "draftOnly": "Files are added to the draft only.",
+      "roleHint": "File name is a relative path inside the release, e.g. doc/pcb/x.pdf."
+    },
+    "whereUsed": {
+      "empty": "Not used anywhere",
+      "noChains": "No chains to products"
+    },
+    "audit": {
+      "empty": "Audit log is empty"
+    }
+  },
+  "generate": {
+    "title": "SKU generator",
+    "subtitle": "Pick a project, type and group — the system shows the next free number (REQ-UI-02).",
+    "nextNumber": "Next number",
+    "created": "Item created:",
+    "copySku": "Copy SKU"
+  },
+  "components": {
+    "title": "Component catalog",
+    "subtitle": "Purchased parts by MPN: fasteners, materials, motors, sensors, electronic components (REQ-ART-08).",
+    "createTitle": "New component",
+    "editTitle": "Edit component",
+    "mpnHint": "The MPN is normalized: trimmed and upper-cased (REQ-ART-09).",
+    "analogsHint": "Comma-separated"
+  },
+  "admin": {
+    "title": "Administration",
+    "subtitle": "Projects and groups dictionaries, LDAP group → role mapping.",
+    "projects": {
+      "title": "Projects",
+      "createTitle": "New project",
+      "groupsFor": "Groups of the project"
+    },
+    "groups": {
+      "createTitle": "New group",
+      "empty": "No groups"
+    },
+    "ldapRoles": {
+      "title": "LDAP groups → roles",
+      "subtitle": "Roles are recomputed at every login; every authenticated user is a reader.",
+      "add": "Add mapping",
+      "groupDn": "Group DN",
+      "empty": "No mappings"
+    }
   }
 }

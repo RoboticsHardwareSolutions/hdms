@@ -1,17 +1,24 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import HomeView from '@/views/HomeView.vue'
+import { useAuthStore } from '@/stores/auth'
+import { createAuthGuard } from './guard'
+import { routes } from './routes'
 
 const router = createRouter({
   history: createWebHistory(),
-  routes: [
-    { path: '/', name: 'home', component: HomeView },
-    {
-      path: '/tree-demo',
-      name: 'tree-demo',
-      component: () => import('@/views/TreeDemoView.vue'),
-    },
-    { path: '/:pathMatch(.*)*', redirect: '/' },
-  ],
+  routes,
 })
+
+// The store is created inside the guard: Pinia is installed before the first navigation.
+router.beforeEach(
+  createAuthGuard({
+    get loaded() {
+      return useAuthStore().loaded
+    },
+    get principal() {
+      return useAuthStore().principal
+    },
+    fetchMe: () => useAuthStore().fetchMe(),
+  }),
+)
 
 export default router
