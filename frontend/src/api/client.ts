@@ -3,7 +3,10 @@ import type { components, paths } from './schema'
 
 // Typed API client (REQ-API): the UI session lives in an httpOnly cookie set by POST /auth/login,
 // scripts use `Authorization: Bearer <token>` — hence `credentials: 'include'` everywhere.
-export const api = createClient<paths>({ baseUrl: '/api/v1', credentials: 'include' })
+// The generated `paths` already start with /api/v1, so the base is the document itself (same origin,
+// sub-path deployments included); a literal '/api/v1' here would double the prefix and 404 every call.
+const baseUrl = typeof document !== 'undefined' ? document.baseURI : ''
+export const api = createClient<paths>({ baseUrl, credentials: 'include' })
 
 export type Principal = components['schemas']['PrincipalOut']
 export type ErrorResponse = components['schemas']['ErrorResponse']
