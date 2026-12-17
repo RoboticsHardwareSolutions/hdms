@@ -6,7 +6,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from hdms.core.security import Principal
+from hdms.core.principal import Principal
 from hdms.db.models import AuditLog
 
 

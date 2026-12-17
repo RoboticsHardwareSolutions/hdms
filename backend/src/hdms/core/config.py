@@ -73,6 +73,7 @@ class Settings(BaseSettings):
     # --- токены и аварийный админ (REQ-ROLE-02, 03) -------------------------
     token_pepper: str = "dev-pepper-change-me"
     session_ttl_hours: int = 12
+    cookie_secure: bool = False  # True — только когда сервис за HTTPS
     emergency_admin_login: str = "admin"
     emergency_admin_password: str = ""
     emergency_admin_roles: Annotated[tuple[Role, ...], NoDecode] = ("admin",)

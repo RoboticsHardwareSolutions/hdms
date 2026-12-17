@@ -71,4 +71,5 @@ addopts = "-q"
 markers = [
     "integration: нужна PostgreSQL (HDMS_TEST_DATABASE_URL)",
     "s3: нужен S3-эндпоинт (HDMS_S3_ENDPOINT_URL)",
+    "ldap: настоящий OpenLDAP из compose.dev (HDMS_LDAP_URL)",
 ]

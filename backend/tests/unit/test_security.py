@@ -4,7 +4,9 @@ import pytest
 
 from hdms.core.config import Settings
 from hdms.core.errors import ApiError
-from hdms.core.security import Principal, get_current_user, hash_token, require_roles
+from hdms.core.principal import Principal, hash_token
+from hdms.core.security import _bearer_token, require_roles
+from hdms.domain.auth.service import AuthService
 
 SETTINGS = Settings(
     env="local",
@@ -22,18 +24,28 @@ def test_hash_token_is_deterministic_and_peppered() -> None:
     assert len(hash_token("abc", "pepper")) == 64
 
 
-def test_emergency_token_is_accepted() -> None:
-    user = get_current_user(SETTINGS, "Bearer secret-token")
-    assert user == Principal(login="admin", roles=("admin", "engineer"))
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [
+        ("Bearer secret-token", "secret-token"),
+        ("bearer secret-token", "secret-token"),
+        ("Bearer  spaced  ", "spaced"),
+        ("Bearer", None),
+        ("", None),
+        (None, None),
+        ("Basic abc", None),
+    ],
+)
+def test_bearer_parsing(header: str | None, expected: str | None) -> None:
+    assert _bearer_token(header) == expected
 
 
-@pytest.mark.parametrize("header", [None, "", "Bearer", "Basic abc", "Bearer wrong"])
-def test_missing_or_wrong_token_is_rejected(header: str | None) -> None:
-    with pytest.raises(ApiError) as exc:
-        get_current_user(SETTINGS, header)
-    assert exc.value.status_code == 401
-    assert exc.value.code == "FORBIDDEN"
-    assert exc.value.headers == {"WWW-Authenticate": "Bearer"}
+def test_emergency_password_is_accepted_without_db() -> None:
+    user = AuthService(None, SETTINGS, None).authenticate("secret-token")  # type: ignore[arg-type]
+    assert user.login == "admin"
+    assert user.roles == ("admin", "engineer")
+    assert user.auth_source == "local"
+    assert user.user_id is None
 
 
 def test_require_roles_checks_membership() -> None:

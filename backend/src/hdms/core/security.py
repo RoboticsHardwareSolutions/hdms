@@ -1,36 +1,19 @@
-"""Аутентификация и авторизация. Каркас: Bearer-токен аварийного администратора.
-
-MVP-1 заменит проверку в :func:`get_current_user` на поиск хеша в ``auth_token``
-(``api`` — токены скриптов, ``session`` — сеанс UI), LDAP-вход и группы → роли
-(``ldap_group_role``). Контракт — :class:`Principal` и зависимости — не изменится.
-"""
+"""Аутентификация и авторизация: токен (Bearer или cookie) → Principal; роли на эндпоинте."""
 
 from __future__ import annotations
 
-import hashlib
-import hmac
 from collections.abc import Callable
-from dataclasses import dataclass
 from typing import Annotated
 
-from fastapi import Depends, Header
+from fastapi import Depends, Header, Request
+from sqlalchemy.orm import Session
 
 from hdms.core.config import Role, Settings, get_settings
 from hdms.core.errors import ApiError
-
-
-def hash_token(token: str, pepper: str) -> str:
-    """Хеш токена для хранения: sha256(pepper ‖ token) — токен высокоэнтропийный, соли не нужно."""
-    return hashlib.sha256((pepper + token).encode("utf-8")).hexdigest()
-
-
-@dataclass(frozen=True)
-class Principal:
-    """Текущий пользователь запроса."""
-
-    login: str
-    roles: tuple[Role, ...]
-    user_id: int | None = None  # None — пока нет записи в app_user (аварийный админ из env)
+from hdms.core.ldap import LdapDirectory, get_directory
+from hdms.core.principal import SESSION_COOKIE, Principal, hash_token  # noqa: F401 — реэкспорт
+from hdms.db.session import get_db
+from hdms.domain.auth.service import AuthService
 
 
 def _bearer_token(authorization: str | None) -> str | None:
@@ -43,39 +26,29 @@ def _bearer_token(authorization: str | None) -> str | None:
 
 
 def get_current_user(
+    request: Request,
     settings: Annotated[Settings, Depends(get_settings)],
+    db: Annotated[Session, Depends(get_db)],
+    directory: Annotated[LdapDirectory | None, Depends(get_directory)],
     authorization: Annotated[str | None, Header()] = None,
 ) -> Principal:
-    """Dependency: пользователь из ``Authorization: Bearer <token>``.
+    """Dependency: пользователь из ``Authorization: Bearer <token>`` или cookie ``hdms_session``.
 
-    Пока принимает только токен аварийного администратора из настроек; сравнение —
-    по хешам с постоянным временем выполнения.
+    Проверка токена, срока, блокировки в LDAP (REQ-NF-03) — в :class:`AuthService`.
     """
-    token = _bearer_token(authorization)
-    if token is None:
+    raw = _bearer_token(authorization) or request.cookies.get(SESSION_COOKIE)
+    if raw is None:
         raise ApiError(
             401, "FORBIDDEN", "Требуется аутентификация", headers={"WWW-Authenticate": "Bearer"}
         )
-    presented = hash_token(token, settings.token_pepper)
-    expected = hash_token(settings.emergency_admin_password, settings.token_pepper)
-    if settings.emergency_admin_password and hmac.compare_digest(presented, expected):
-        return Principal(
-            login=settings.emergency_admin_login,
-            roles=settings.emergency_admin_roles,
-        )
-    raise ApiError(
-        401, "FORBIDDEN", "Недействительный токен", headers={"WWW-Authenticate": "Bearer"}
-    )
+    return AuthService(db, settings, directory).authenticate(raw)
 
 
 CurrentUser = Annotated[Principal, Depends(get_current_user)]
 
 
 def require_roles(*roles: Role) -> Callable[..., Principal]:
-    """Фабрика зависимостей: ``Annotated[Principal, Depends(require_roles("admin"))]``.
-
-    Роль проверяется на эндпоинте (REQ-NF-03).
-    """
+    """Фабрика зависимостей: ``Depends(require_roles("admin"))`` — роль на эндпоинте (REQ-NF-03)."""
 
     def _checker(user: CurrentUser) -> Principal:
         if not any(role in user.roles for role in roles):

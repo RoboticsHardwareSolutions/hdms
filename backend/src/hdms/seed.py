@@ -14,6 +14,14 @@ from hdms.core.config import get_settings
 
 log = logging.getLogger(__name__)
 
+#: «группа LDAP → роль» для dev-каталога (deploy/openldap/ldif), REQ-ROLE-03
+LDAP_ROLES: tuple[tuple[str, str], ...] = (
+    ("cn=hdms-reader,ou=groups,dc=hdms,dc=local", "reader"),
+    ("cn=hdms-engineer,ou=groups,dc=hdms,dc=local", "engineer"),
+    ("cn=hdms-approver,ou=groups,dc=hdms,dc=local", "approver"),
+    ("cn=hdms-admin,ou=groups,dc=hdms,dc=local", "admin"),
+)
+
 #: (project, type, group, title) — ровно как в §14 и примерах §8.5
 GROUPS: tuple[tuple[str, str, str, str], ...] = (
     ("GA", "P", "A1", "Продукты"),
@@ -47,6 +55,14 @@ def seed(
                 "ON CONFLICT DO NOTHING"
             )
         )
+        for group_dn, role in LDAP_ROLES:
+            conn.execute(
+                text(
+                    "INSERT INTO ldap_group_role (group_dn, role, updated_by) "
+                    "VALUES (:dn, :r, :u) ON CONFLICT DO NOTHING"
+                ),
+                {"dn": group_dn, "r": role, "u": admin_id},
+            )
         for project, item_type, group, title in GROUPS:
             conn.execute(
                 text(
@@ -60,10 +76,11 @@ def seed(
             )
     engine.dispose()
     log.info(
-        "Seed выполнен: admin=%s (user_id=%s), проект GA, групп: %d",
+        "Seed выполнен: admin=%s (user_id=%s), проект GA, групп: %d, ролей LDAP: %d",
         admin_login,
         admin_id,
         len(GROUPS),
+        len(LDAP_ROLES),
     )
 
 

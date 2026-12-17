@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from hdms.api.deps import get_db, get_settings
 from hdms.core.config import Settings
+from hdms.core.ldap import FakeDirectory
 from hdms.db.migrate import upgrade_to_head
 from hdms.db.session import make_test_engine
 from hdms.main import create_app
@@ -82,8 +83,12 @@ def settings(tmp_path: Path) -> Settings:
     )
 
 
-@pytest.fixture
-def client(settings: Settings, session: Session) -> Iterator[TestClient]:
+DEFAULT = object()  # «не подменять зависимость каталога LDAP»
+
+
+def _make_client(settings: Settings, session: Session, directory: object = DEFAULT) -> TestClient:
+    from hdms.api.deps import get_directory
+
     app = create_app()
     app.dependency_overrides[get_settings] = lambda: settings
 
@@ -95,37 +100,51 @@ def client(settings: Settings, session: Session) -> Iterator[TestClient]:
             raise
 
     app.dependency_overrides[get_db] = _db
-    with TestClient(app, raise_server_exceptions=False) as c:
+    if directory is not DEFAULT:
+        app.dependency_overrides[get_directory] = lambda: directory
+    return TestClient(app, raise_server_exceptions=False)
+
+
+@pytest.fixture
+def client(settings: Settings, session: Session) -> Iterator[TestClient]:
+    # каталог LDAP подменён на «не настроен»: тесты не зависят от dev-OpenLDAP
+    with _make_client(settings, session, None) as c:
         yield c
 
 
 @pytest.fixture
 def engineer_client(session: Session) -> Iterator[TestClient]:
     """Пользователь только с ролью инженера (без admin)."""
-    from hdms.api.deps import get_db, get_settings
-    from hdms.main import create_app
-
     settings = Settings(
         env="test",
-        database_url="postgresql+psycopg://invalid/invalid",
+        database_url=TEST_DB_URL or "postgresql+psycopg://invalid/invalid",
         token_pepper="test-pepper",
         emergency_admin_login="engineer",
         emergency_admin_password="eng-token",
         emergency_admin_roles=("engineer",),
         _env_file=None,
     )
-    if TEST_DB_URL:
-        settings = settings.model_copy(update={"database_url": TEST_DB_URL})
-    app = create_app()
-    app.dependency_overrides[get_settings] = lambda: settings
+    with _make_client(settings, session) as c:
+        yield c
 
-    def _db() -> Iterator[Session]:
-        try:
-            yield session
-        except Exception:
-            session.rollback()  # откат к savepoint — следующий запрос работает с чистой сессией
-            raise
 
-    app.dependency_overrides[get_db] = _db
-    with TestClient(app, raise_server_exceptions=False) as c:
+@pytest.fixture
+def fake_directory() -> FakeDirectory:
+    """Каталог LDAP для тестов: пользователи как в deploy/openldap/ldif (пароль = uid)."""
+    fake = FakeDirectory()
+    base = "ou=groups,dc=hdms,dc=local"
+    fake.add("reader1", "reader1", "Reader One", (f"cn=hdms-reader,{base}",))
+    fake.add("engineer1", "engineer1", "Engineer One", (f"cn=hdms-engineer,{base}",))
+    fake.add("approver1", "approver1", "Approver One", (f"cn=hdms-approver,{base}",))
+    fake.add("admin1", "admin1", "Admin One", (f"cn=hdms-admin,{base}",))
+    fake.add("outsider", "outsider", "No Groups")
+    return fake
+
+
+@pytest.fixture
+def ldap_client(
+    settings: Settings, session: Session, fake_directory: FakeDirectory
+) -> Iterator[TestClient]:
+    """Клиент с подменённым каталогом LDAP (аварийный админ — как в client)."""
+    with _make_client(settings, session, fake_directory) as c:
         yield c

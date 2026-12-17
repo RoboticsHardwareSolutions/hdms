@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from hdms.core.audit import write_audit
 from hdms.core.config import Settings
 from hdms.core.errors import ApiError
-from hdms.core.security import Principal
+from hdms.core.principal import Principal
 from hdms.db.models import Component, ItemMaster, ItemRevision, RevisionFile, StructureLine
 from hdms.domain.registry.service import RegistryService, normalize_mpn
 from hdms.domain.registry.sku import parse_sku

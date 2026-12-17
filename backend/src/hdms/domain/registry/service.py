@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from hdms.core.audit import write_audit
 from hdms.core.errors import ApiError
-from hdms.core.security import Principal
+from hdms.core.principal import Principal
 from hdms.db.models import (
     UOMS,
     AppUser,
