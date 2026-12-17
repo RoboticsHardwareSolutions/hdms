@@ -2499,7 +2499,8 @@
           "manufacturer": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 255
               },
               {
                 "type": "null"
@@ -2613,7 +2614,8 @@
           "manufacturer": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 255
               },
               {
                 "type": "null"
@@ -3150,6 +3152,7 @@
             "anyOf": [
               {
                 "type": "number",
+                "maximum": 9999999999.999,
                 "exclusiveMinimum": 0.0
               },
               {

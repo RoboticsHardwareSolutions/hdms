@@ -55,17 +55,25 @@ def test_real_dev_ldap_login() -> None:
 
     Анонимный поиск osixia не отдаёт (noSuchObject) — нужен HDMS_LDAP_BIND_DN/PASSWORD из .env.
     """
-    import os
+    from pathlib import Path
 
     from hdms.core.config import Settings as S
     from hdms.core.ldap import get_directory
 
+    # фикстура чистит HDMS_* в окружении — настройки dev-LDAP читаем прямо из корневого .env
+    env: dict[str, str] = {}
+    env_file = Path(__file__).resolve().parents[3] / ".env"
+    if env_file.exists():
+        for line in env_file.read_text(encoding="utf-8").splitlines():
+            if line.startswith("HDMS_LDAP_") and "=" in line:
+                key, _, value = line.partition("=")
+                env[key.strip()] = value.strip().strip('"').strip("'")
     settings = S(_env_file=None).model_copy(
         update={
-            "ldap_url": os.environ.get("HDMS_LDAP_URL", ""),
-            "ldap_base_dn": os.environ.get("HDMS_LDAP_BASE_DN", ""),
-            "ldap_bind_dn": os.environ.get("HDMS_LDAP_BIND_DN", ""),
-            "ldap_bind_password": os.environ.get("HDMS_LDAP_BIND_PASSWORD", ""),
+            "ldap_url": env.get("HDMS_LDAP_URL", ""),
+            "ldap_base_dn": env.get("HDMS_LDAP_BASE_DN", ""),
+            "ldap_bind_dn": env.get("HDMS_LDAP_BIND_DN", ""),
+            "ldap_bind_password": env.get("HDMS_LDAP_BIND_PASSWORD", ""),
         }
     )
     if not settings.ldap_url:

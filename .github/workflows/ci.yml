@@ -54,8 +54,8 @@ jobs:
         image: rustfs/rustfs:1.0.7
         env:
           RUSTFS_VOLUMES: /tmp
-          RUSTFS_ACCESS_KEY: ci
-          RUSTFS_SECRET_KEY: cici12345
+          RUSTFS_ACCESS_KEY: rustfsci # ≥ 3 байта, иначе RustFS падает на старте
+          RUSTFS_SECRET_KEY: cicici12345
         ports: ["9000:9000"]
         options: >-
           --health-cmd "curl -fsS http://127.0.0.1:9000/health/ready || exit 1"
@@ -67,8 +67,8 @@ jobs:
       HDMS_TOKEN_PEPPER: ci-pepper
       HDMS_EMERGENCY_ADMIN_PASSWORD: ci-admin
       HDMS_S3_ENDPOINT_URL: http://localhost:9000
-      HDMS_S3_ACCESS_KEY: ci
-      HDMS_S3_SECRET_KEY: cici12345
+      HDMS_S3_ACCESS_KEY: rustfsci
+      HDMS_S3_SECRET_KEY: cicici12345
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
