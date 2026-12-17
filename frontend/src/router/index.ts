@@ -4,7 +4,7 @@ import { createAuthGuard } from './guard'
 import { routes } from './routes'
 
 const router = createRouter({
-  history: createWebHistory(),
+  history: createWebHistory(import.meta.env.BASE_URL),
   routes,
 })
 

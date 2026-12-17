@@ -20,6 +20,8 @@ describe('api client', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [[request]] = fetchMock.mock.calls as unknown as [[Request]]
     expect(new URL(request.url).pathname).toBe('/api/v1/auth/login')
+    // On a nested route (/login) the request must not inherit the route path.
+    expect(request.url).not.toContain('/login/')
     expect(request.credentials).toBe('include')
   })
 })
