@@ -39,7 +39,10 @@ class LdapDirectory(Protocol):
 
 
 def _truthy(value: object) -> bool:
-    return bool(value) and str(value).strip().upper() not in ("FALSE", "0")
+    """ldap3 возвращает атрибуты списками: ["FALSE"] — не заблокирован, ["2026…"] — заблокирован."""
+    if isinstance(value, list):
+        value = value[0] if len(value) == 1 else value
+    return bool(value) and str(value).strip().upper() not in ("FALSE", "0", "[]")
 
 
 class Ldap3Directory:

@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'feature/**']
   pull_request:
 
 concurrency:
@@ -81,7 +81,6 @@ jobs:
         working-directory: backend
       - run: uv run pytest -m s3
         working-directory: backend
-        continue-on-error: true # marker s3 появится в MVP-1 вместе с реализацией хранилища
 
   openapi-sync:
     name: openapi.json и schema.d.ts актуальны

@@ -6,7 +6,7 @@ import { api, type ItemIn, type ItemOut } from '@/api/client'
 import { failureOf, type ApiFailure } from '@/api/errors'
 import { useAuthStore } from '@/stores/auth'
 import { useDictsStore } from '@/stores/dicts'
-import { ITEM_TYPES, UOMS, skuOf } from '@/utils/format'
+import { ITEM_TYPES, UOMS } from '@/utils/format'
 import ErrorAlert from '@/components/ErrorAlert.vue'
 import TypeTag from '@/components/TypeTag.vue'
 
@@ -41,10 +41,20 @@ const visible = computed({
 })
 const groupLocked = computed(() => props.initial?.lockGroup === true)
 const groupOptions = computed(() => dicts.groupsFor(form.project || null, form.type || null))
-const nextPreview = computed(() =>
-  form.project && form.type && form.group && !form.sequence_number
-    ? skuOf(form.project, form.type, form.group, 0)
-    : '',
+// Preview of the next free number — from GET /items/next-number, never a hardcoded …00000 (review #9).
+const nextPreview = ref('')
+let previewSeq = 0
+watch(
+  () => [form.project, form.type, form.group, form.sequence_number],
+  async () => {
+    const seq = ++previewSeq
+    nextPreview.value = ''
+    if (!form.project || !form.type || !form.group || form.sequence_number) return
+    const { data } = await api.GET('/api/v1/items/next-number', {
+      params: { query: { project: form.project, type: form.type, group: form.group } },
+    })
+    if (seq === previewSeq && data) nextPreview.value = data.sku
+  },
 )
 
 watch(
@@ -61,6 +71,7 @@ watch(
     form.repo_url = ''
     await dicts.ensureLoaded()
   },
+  { immediate: true }, // диалог может быть смонтирован уже открытым
 )
 
 function onProjectChange(): void {

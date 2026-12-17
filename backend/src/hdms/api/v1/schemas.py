@@ -180,7 +180,7 @@ class WhereUsedOut(BaseModel):
 class ComponentIn(BaseModel):
     mpn: Annotated[str, Field(min_length=1, max_length=100)]
     description: Name
-    manufacturer: str | None = None
+    manufacturer: Annotated[str | None, Field(max_length=255)] = None
     uom: Uom = "шт"
     analogs: list[str] = Field(default_factory=list)
     attrs: dict[str, Any] = Field(default_factory=dict)
@@ -188,7 +188,7 @@ class ComponentIn(BaseModel):
 
 class ComponentPatch(BaseModel):
     description: Name | None = None
-    manufacturer: str | None = None
+    manufacturer: Annotated[str | None, Field(max_length=255)] = None
     uom: Uom | None = None
     analogs: list[str] | None = None
     is_mechatronic: bool | None = None
@@ -270,7 +270,7 @@ class RevisionOut(BaseModel):
 class LineIn(BaseModel):
     child_sku: str | None = None
     mpn: str | None = None
-    quantity: Decimal = Field(default=Decimal(1), gt=0)
+    quantity: Decimal = Field(default=Decimal(1), gt=0, le=Decimal("9999999999.999"))
     ref_des: list[str] = Field(default_factory=list)
     note: str | None = None
 

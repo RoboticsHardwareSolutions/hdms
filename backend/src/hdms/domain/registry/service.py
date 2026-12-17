@@ -13,6 +13,7 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import func, or_, select, text
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from hdms.core.audit import write_audit
@@ -100,15 +101,21 @@ class RegistryService:
         ).scalar_one_or_none()
         if existing is not None:
             return existing
-        row = AppUser(
-            login=self.user.login,
-            full_name=self.user.login,
-            roles=list(self.user.roles),
-            auth_source="local",
+        # параллельные запросы могут заводить запись одновременно — upsert, затем читаем
+        self.session.execute(
+            pg_insert(AppUser)
+            .values(
+                login=self.user.login,
+                full_name=self.user.login,
+                roles=list(self.user.roles),
+                auth_source="local",
+            )
+            .on_conflict_do_nothing(index_elements=["login"])
         )
-        self.session.add(row)
-        self.session.flush()
-        return row.user_id
+        row_id = self.session.execute(
+            select(AppUser.user_id).where(AppUser.login == self.user.login)
+        ).scalar_one()
+        return int(row_id)
 
     # --- справочники (REQ-ART-02) --------------------------------------------------------------
     def list_projects(self) -> Sequence[Project]:
@@ -374,9 +381,10 @@ class RegistryService:
             "repo_url": row.repo_url,
         }
         if "name" in changes:
-            if not str(changes["name"]).strip():
+            name = changes["name"]
+            if name is None or not str(name).strip():
                 raise ApiError(422, "VALIDATION_ERROR", "Наименование обязательно")
-            row.name = str(changes["name"]).strip()
+            row.name = str(name).strip()
         if "uom" in changes and changes["uom"] is not None:
             if changes["uom"] not in UOMS:
                 raise ApiError(
@@ -455,7 +463,7 @@ class RegistryService:
             )
         row.deleted_at = datetime.now(UTC)
         self.session.flush()
-        write_audit(self.session, self.user, "item_master", "delete", entity_key=sku)
+        write_audit(self.session, self.user, "item_master", "delete", entity_key=_sku_of(row))
         return row
 
     # --- где используется (REQ-EXP-03) ---------------------------------------------------------

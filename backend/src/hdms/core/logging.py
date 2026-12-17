@@ -16,7 +16,7 @@ from hdms.core.config import Settings
 
 _request_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="-")
 
-LOGGER_FORMAT = "%(asctime)s %(levelname)-7s [%(name)s] %(message)s"
+LOGGER_FORMAT = "%(asctime)s %(levelname)-7s [%(name)s] [%(request_id)s] %(message)s"
 
 
 class RequestIdFilter(logging.Filter):
@@ -64,7 +64,9 @@ def configure_logging(settings: Settings) -> None:
     root.handlers.clear()
     root.addHandler(handler)
     root.setLevel(level)
-    root.addFilter(RequestIdFilter())
+    handler.addFilter(
+        RequestIdFilter()
+    )  # фильтры корневого логгера не действуют на propagated-записи
     for noisy in ("uvicorn.access",):
         logging.getLogger(noisy).handlers.clear()
         logging.getLogger(noisy).propagate = True

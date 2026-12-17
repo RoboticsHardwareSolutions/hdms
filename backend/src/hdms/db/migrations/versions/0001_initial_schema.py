@@ -255,22 +255,23 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.execute("""
-    op.execute('DROP TABLE IF EXISTS audit_log CASCADE')
-    op.execute('DROP TABLE IF EXISTS configuration CASCADE')
-    op.execute('DROP TABLE IF EXISTS product_option CASCADE')
-    op.execute('DROP TABLE IF EXISTS option_group CASCADE')
-    op.execute('DROP TABLE IF EXISTS product_merge_rule CASCADE')
-    op.execute('DROP TABLE IF EXISTS product_line CASCADE')
-    op.execute('DROP TABLE IF EXISTS structure_line CASCADE')
-    op.execute('DROP TABLE IF EXISTS revision_file CASCADE')
-    op.execute('DROP TABLE IF EXISTS item_revision CASCADE')
-    op.execute('DROP TABLE IF EXISTS item_master CASCADE')
-    op.execute('DROP TABLE IF EXISTS component CASCADE')
-    op.execute('DROP TABLE IF EXISTS item_counter CASCADE')
-    op.execute('DROP TABLE IF EXISTS item_group CASCADE')
-    op.execute('DROP TABLE IF EXISTS project CASCADE')
-    op.execute('DROP TABLE IF EXISTS ldap_group_role CASCADE')
-    op.execute('DROP TABLE IF EXISTS auth_token CASCADE')
-    op.execute('DROP TABLE IF EXISTS app_user CASCADE')
-""")
+    for table in (
+        "audit_log",
+        "configuration",
+        "product_option",
+        "option_group",
+        "product_merge_rule",
+        "product_line",
+        "structure_line",
+        "revision_file",
+        "item_revision",
+        "item_master",
+        "component",
+        "item_counter",
+        "item_group",
+        "project",
+        "ldap_group_role",
+        "auth_token",
+        "app_user",
+    ):
+        op.execute(f"DROP TABLE IF EXISTS {table} CASCADE")

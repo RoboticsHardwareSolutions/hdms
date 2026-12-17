@@ -64,10 +64,13 @@ def test_parallel_issuance_gives_unique_contiguous_numbers(engine, committed_gro
     url = engine.url.render_as_string(hide_password=False)
     workers = 8
 
+    with Session(make_test_engine(url)) as setup:  # пользователь заведён один раз, вне потоков
+        user = RegistryService(setup, Principal(login="admin", roles=("admin",))).user_id
+        setup.commit()
+
     def create_one(_: int) -> str:
         session = Session(make_test_engine(url))
         try:
-            user = RegistryService(session, Principal(login="admin", roles=("admin",))).user_id
             svc = RegistryService(session, Principal(login="admin", roles=("admin",), user_id=user))
             row = svc.create_item(project=PROJECT, item_type="D", group="32", name=f"Деталь {_}")
             session.commit()

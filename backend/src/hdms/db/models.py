@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -49,9 +49,9 @@ def _pk() -> Any:
 
 
 def _ts() -> Any:
-    """TIMESTAMPTZ с default now() на стороне приложения и сервера (REQ-DM-06)."""
+    """TIMESTAMPTZ; default приложения — aware UTC (наивное datetime.now() сдвигало бы значения на пояс хоста)."""
     return mapped_column(
-        DateTime(timezone=True), default=datetime.now, server_default=text("now()")
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), server_default=text("now()")
     )
 
 
@@ -97,7 +97,9 @@ class LdapGroupRole(Base):
     group_dn: Mapped[str] = mapped_column(Text, primary_key=True)
     role: Mapped[str] = mapped_column(String(16))
     updated_by: Mapped[int] = mapped_column(ForeignKey("app_user.user_id"))
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.now)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC)
+    )
 
 
 # --- Справочники и артикулы -------------------------------------------------------------------

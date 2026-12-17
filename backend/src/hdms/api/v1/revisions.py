@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Annotated, Any
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile, status
 from fastapi.responses import StreamingResponse
@@ -33,6 +34,13 @@ SettingsDep = Annotated[Settings, Depends(get_settings)]
 IMMUTABLE: dict[int | str, dict[str, Any]] = {
     409: {"description": "CONFLICT / IMMUTABLE: не черновик, проверки REQ-LC-08, цикл"}
 }
+
+
+def content_disposition(file_name: str) -> str:
+    """attachment с ASCII-fallback и filename* (RFC 5987): заголовки кодируются в latin-1."""
+    name = file_name.rsplit("/", 1)[-1]
+    ascii_name = name.encode("ascii", "replace").decode("ascii").replace('"', "_")
+    return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(name)}"
 
 
 def _service(
@@ -181,12 +189,11 @@ def upload_file(
 def download_file(
     sku: str, rev: str, file_id: int, user: CurrentUser, db: Db, settings: SettingsDep
 ) -> StreamingResponse:
-    svc, _item = _service(sku, user, db, settings)
-    row = svc.get_file(file_id)
+    svc, item = _service(sku, user, db, settings)
+    revision = svc.get_revision(item, rev)
+    row = svc.get_file(file_id, revision)
     return StreamingResponse(
         svc.open_file(row),
         media_type="application/octet-stream",
-        headers={
-            "Content-Disposition": f'attachment; filename="{row.file_name.rsplit("/", 1)[-1]}"'
-        },
+        headers={"Content-Disposition": content_disposition(row.file_name)},
     )

@@ -193,7 +193,12 @@ class RevisionService:
         self.session.delete(row)
         self.session.flush()
         write_audit(
-            self.session, self.user, "item_revision", "delete", entity_key=f"{_sku(item)}:{code}"
+            self.session,
+            self.user,
+            "item_revision",
+            "delete",
+            entity_key=_sku(item),
+            payload={"revision": code},
         )
 
     # --- состав (MANUAL) -------------------------------------------------------------------------
@@ -450,9 +455,10 @@ class RevisionService:
             ).all()
         )
 
-    def get_file(self, file_id: int) -> RevisionFile:
+    def get_file(self, file_id: int, revision: ItemRevision | None = None) -> RevisionFile:
+        """Файл по id; с ревизией — файл обязан принадлежать ей (путь …/files/{id})."""
         row = self.session.get(RevisionFile, file_id)
-        if row is None:
+        if row is None or (revision is not None and row.revision_id != revision.revision_id):
             raise ApiError(404, "NOT_FOUND", f"Файл {file_id} не найден")
         return row
 
@@ -551,7 +557,11 @@ class RevisionService:
             select(AuditLog)
             .where(
                 ((AuditLog.entity == "item_master") & (AuditLog.entity_key == _sku(item)))
-                | ((AuditLog.entity == "item_revision") & (AuditLog.entity_id.in_(rev_ids)))
+                # события ревизий: по id живых ревизий или по артикулу (черновик удалён — id нет)
+                | (
+                    (AuditLog.entity == "item_revision")
+                    & (AuditLog.entity_id.in_(rev_ids) | (AuditLog.entity_key == _sku(item)))
+                )
                 | (
                     (AuditLog.entity == "revision_file")
                     & (

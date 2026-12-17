@@ -9,7 +9,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DataError, IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 log = logging.getLogger(__name__)
@@ -101,6 +101,14 @@ def register_exception_handlers(app: FastAPI) -> None:
         if message.startswith(("NESTING", "PRODUCT")):
             return error_response(422, "VALIDATION_ERROR", message, [message])
         return error_response(409, "CONFLICT", message, [message])
+
+    @app.exception_handler(DataError)
+    async def _data_error(request: Request, exc: DataError) -> JSONResponse:
+        # значение не влезло в колонку (длина, точность NUMERIC) — ошибка запроса, а не сервера
+        message = (
+            str(exc.orig).split("\n", 1)[0].strip() or "Значение выходит за пределы допустимого"
+        )
+        return error_response(422, "VALIDATION_ERROR", message, [message])
 
     @app.exception_handler(Exception)
     async def _unhandled(request: Request, exc: Exception) -> JSONResponse:

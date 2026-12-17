@@ -15,14 +15,20 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
 
-from hdms.api.deps import get_db, get_settings
 from hdms.core.config import Settings
 from hdms.core.ldap import FakeDirectory
 from hdms.db.migrate import upgrade_to_head
 from hdms.db.session import make_test_engine
-from hdms.main import create_app
+from helpers import TEST_DB_URL, _make_client
 
-TEST_DB_URL = os.environ.get("HDMS_TEST_DATABASE_URL", "")
+
+@pytest.fixture(autouse=True)
+def _clean_hdms_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Настройки тестов не должны зависеть от .env, подхваченного go-task: HDMS_* из окружения удаляются
+    на время теста (кроме URL тестовой БД, он прочитан при импорте)."""
+    for key in list(os.environ):
+        if key.startswith("HDMS_") and key != "HDMS_TEST_DATABASE_URL":
+            monkeypatch.delenv(key, raising=False)
 
 
 def _reachable(engine: Engine) -> bool:
@@ -81,28 +87,6 @@ def settings(tmp_path: Path) -> Settings:
         storage_local_root=tmp_path / "files",
         _env_file=None,
     )
-
-
-DEFAULT = object()  # «не подменять зависимость каталога LDAP»
-
-
-def _make_client(settings: Settings, session: Session, directory: object = DEFAULT) -> TestClient:
-    from hdms.api.deps import get_directory
-
-    app = create_app()
-    app.dependency_overrides[get_settings] = lambda: settings
-
-    def _db() -> Iterator[Session]:
-        try:
-            yield session
-        except Exception:
-            session.rollback()  # откат к savepoint — следующий запрос работает с чистой сессией
-            raise
-
-    app.dependency_overrides[get_db] = _db
-    if directory is not DEFAULT:
-        app.dependency_overrides[get_directory] = lambda: directory
-    return TestClient(app, raise_server_exceptions=False)
 
 
 @pytest.fixture
