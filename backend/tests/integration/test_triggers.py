@@ -12,13 +12,13 @@ pytestmark = pytest.mark.integration
 
 @pytest.fixture
 def world(session: Session) -> dict[str, int]:
-    """Пользователь, проект, группы, изделия и черновики ревизий для A (сборка), D (деталь), P (продукт)."""
+    """Пользователь, проект, группы, изделия и черновики ревизий для A, D, E, P."""
     s = session
     uid = s.execute(
         text("INSERT INTO app_user (login, full_name) VALUES ('u1', 'User') RETURNING user_id")
     ).scalar_one()
     s.execute(text("INSERT INTO project (project_code, title) VALUES ('GA', 'GA')"))
-    for t, g in (("A", "GF"), ("D", "32"), ("P", "A1")):
+    for t, g in (("A", "GF"), ("D", "32"), ("E", "AV"), ("P", "A1")):
         s.execute(
             text(
                 "INSERT INTO item_group (project_code, item_type, group_code, title) VALUES ('GA', :t, :g, 'g')"
@@ -47,14 +47,21 @@ def world(session: Session) -> dict[str, int]:
             "INSERT INTO component (mpn, description) VALUES ('X-1', 'Компонент') RETURNING component_id"
         )
     ).scalar_one()
-    asm, det, prod = item("A", "GF", 1), item("D", "32", 1), item("P", "A1", 1)
+    asm, det, sch, prod = (
+        item("A", "GF", 1),
+        item("D", "32", 1),
+        item("E", "AV", 1),
+        item("P", "A1", 1),
+    )
     return {
         "user": uid,
         "asm": asm,
         "det": det,
+        "sch": sch,
         "prod": prod,
         "asm_rev": rev(asm),
         "det_rev": rev(det),
+        "sch_rev": rev(sch),
         "prod_rev": rev(prod),
         "comp": comp,
     }
@@ -115,6 +122,14 @@ def test_revision_status_transitions_and_delete_rules(
     session.execute(
         text("DELETE FROM item_revision WHERE revision_id = :r"), {"r": world["det_rev"]}
     )  # черновик удаляется (REQ-DM-07)
+
+
+def test_assembly_is_allowed_under_schematic(session: Session, world: dict[str, int]) -> None:
+    """Миграция 0006: сборка A допустима в составе электрики E; продукт — по-прежнему нет."""
+    line = "INSERT INTO structure_line (parent_rev_id, child_id, quantity, source_system) VALUES (:p, :c, 1, 'ECAD')"
+    session.execute(text(line), {"p": world["sch_rev"], "c": world["asm"]})  # A под E — ок
+    with pytest.raises(IntegrityError, match="NESTING"), session.begin_nested():
+        session.execute(text(line), {"p": world["sch_rev"], "c": world["prod"]})
 
 
 def test_nesting_rules_and_children_guard(session: Session, world: dict[str, int]) -> None:

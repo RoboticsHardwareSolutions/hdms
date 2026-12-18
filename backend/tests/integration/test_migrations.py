@@ -35,6 +35,7 @@ EXPECTED_INDEXES = {
     "ix_rev_resolve",
     "uq_sl_item",
     "uq_sl_comp",
+    "uq_item_master_designation",
     "ix_pl_effective",
     "ix_pmr_effective",
     "ix_audit_entity",

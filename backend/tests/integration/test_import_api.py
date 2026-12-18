@@ -477,3 +477,28 @@ def test_mcad_marking_and_product_code(client: TestClient, world: dict[str, str]
     assert "3111.99999.000" in errors[0]  # обозначение не разрешено — ошибка с номером строки
     assert "не найдено" in errors[0]
     assert [c["mpn"] for c in rep["new_components"]] == ["DIN 912 M6X20"]
+
+
+def test_sku_like_code_of_unregistered_project_resolves_as_mpn(
+    client: TestClient, world: dict[str, str]
+) -> None:
+    """REQ-IMP-08, п. 1б: RHP.BP.00131 — чужой код вида артикула, проект RH не ведётся в системе
+    → MPN с предупреждением; в зарегистрированном проекте такое обозначение — ошибка (см. выше)."""
+    lines = [{"mpn": "RHP.BP.00131", "description": "BareMetal PLC XL", "quantity": 1}]
+    r = client.post("/api/v1/import", json=_payload(world["sch"], lines), headers=AUTH)
+    assert r.status_code == 200, r.text
+    rep = r.json()
+    assert rep["ok"]
+    assert [c["mpn"] for c in rep["new_components"]] == ["RHP.BP.00131"]
+    assert len(rep["parents"][0]["warnings"]) == 1
+    warning = rep["parents"][0]["warnings"][0]
+    assert warning.startswith("SKU_LIKE_MPN")
+    assert "проект RH не зарегистрирован" in warning
+
+
+def test_assembly_is_allowed_in_schematic(client: TestClient, world: dict[str, str]) -> None:
+    """REQ-ART-06: сборка A допустима в составе электрики E — схема ссылается на узел с обозначением."""
+    body = _payload(world["sch"], [{"child_sku": world["asm"], "quantity": 1}])
+    rep = client.post("/api/v1/import", json=body, headers=AUTH).json()
+    assert rep["ok"], rep["parents"][0]["errors"]
+    assert [c["key"] for c in rep["parents"][0]["changes"]] == [world["asm"]]

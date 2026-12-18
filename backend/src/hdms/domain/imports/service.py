@@ -18,7 +18,7 @@ from hdms.core.audit import write_audit
 from hdms.core.config import Settings
 from hdms.core.errors import ApiError
 from hdms.core.principal import Principal
-from hdms.db.models import Component, ItemMaster, ItemRevision, StructureLine
+from hdms.db.models import Component, ItemMaster, ItemRevision, Project, StructureLine
 from hdms.domain.imports.models import (
     SOURCES,
     ImportError_,
@@ -32,8 +32,10 @@ from hdms.domain.registry.service import normalize_mpn
 from hdms.domain.registry.sku import CYRILLIC_LOOKALIKES, SKU_RE, cyrillic_chars
 from hdms.domain.revisions.service import RevisionService
 
-# допустимые типы потомков по типу родителя (REQ-ART-06); компонент каталога допустим везде, кроме P
-NESTING = {"A": "ADEBCG", "E": "EBCD", "B": "BE", "C": "ED"}
+# допустимые типы потомков по типу родителя (REQ-ART-06; дубль триггера hdms_nesting_guard);
+# компонент каталога допустим везде, кроме P. Сборка A под электрикой E — схема ссылается
+# на сборочный узел с обозначением ЕСКД (привод, модуль питания)
+NESTING = {"A": "ADEBCG", "E": "AEBCD", "B": "BE", "C": "ED"}
 STRUCTURED_TYPES = set(NESTING)
 # заглушка вместо MPN в источнике (qguide предупреждает о таких позициях): импорт не блокирует
 UNKNOWN_MPN = re.compile(r"^UNKNOWN", re.IGNORECASE)
@@ -53,6 +55,7 @@ class ResolvedLine:
     row: int | None
     analogs: list[str] = field(default_factory=list)
     attrs: dict[str, str] = field(default_factory=dict)
+    note: str | None = None  # предупреждение по строке (например, SKU_LIKE_MPN)
 
 
 @dataclass
@@ -72,6 +75,7 @@ class ImportService:
         self.user = user
         self.revisions = RevisionService(session, user, settings)
         self.registry = self.revisions.registry
+        self._projects: set[str] | None = None  # зарегистрированные проекты xx, читаются один раз
 
     # --- публичная точка -------------------------------------------------------------------------
     def run(
@@ -158,6 +162,8 @@ class ImportService:
                 refdes_owner[ref] = r.key
             if r.child is None and UNKNOWN_MPN.match(r.key):
                 unknown_rows.append(str(num))
+            if r.note:
+                preport.warnings.append(f"{r.note}; строка {num}")
             if r.create_mpn and not any(c["mpn"] == r.create_mpn for c in report.new_components):
                 report.new_components.append(
                     {"mpn": r.create_mpn, "description": r.description or r.create_mpn}
@@ -184,7 +190,7 @@ class ImportService:
             )
         # обозначение ведёт на собственное изделие; в ECAD/PCB обозначение и MPN — одно поле
         marking = (line.child_sku or line.mpn or "").strip()
-        child = self._own_item(marking, parent)
+        child, note = self._own_item(marking, parent)
         component: Component | None = None
         create_mpn: str | None = None
         if child is None:
@@ -254,16 +260,24 @@ class ImportService:
             row=line.row,
             analogs=list(line.analogs),
             attrs=dict(line.attrs),
+            note=note,
         )
 
-    def _own_item(self, marking: str, parent: ItemMaster) -> ItemMaster | None:
-        """Обозначение источника → изделие реестра; None — обозначение не адресует своё изделие.
+    def _own_item(self, marking: str, parent: ItemMaster) -> tuple[ItemMaster | None, str | None]:
+        """Обозначение источника → (изделие реестра, предупреждение); None — не своё изделие.
 
-        REQ-IMP-08: п. 1 — маска ``xxY.zz.nnnnn`` → артикул; п. 1а — обозначение ЕСКД изделия
-        реестра (``3111.10010.000``) → его артикул; п. 2 — кириллица вместо латиницы → ошибка.
+        REQ-IMP-08: п. 1 — маска ``xxY.zz.nnnnn`` в зарегистрированном проекте → артикул;
+        п. 1а — обозначение ЕСКД изделия реестра (``3111.10010.000``) → его артикул;
+        п. 1б — маска, но проект не ведётся в системе → не артикул, а чужой код (RHP.BP.00131);
+        п. 2 — кириллица вместо латиницы → ошибка.
         """
         folded = " ".join(marking.split()).upper()  # каноническая форма обозначения реестра
         own: ItemMaster | None
+        if SKU_RE.match(folded) and folded[:2] not in self._known_projects():
+            return None, (
+                f"SKU_LIKE_MPN: обозначение {folded!r} совпадает с маской артикула, "
+                f"но проект {folded[:2]} не зарегистрирован — разрешено как MPN"
+            )
         if SKU_RE.match(folded):
             try:
                 own = self.registry.get_item(folded, include_deleted=True)
@@ -290,7 +304,7 @@ class ImportService:
                 select(ItemMaster).where(ItemMaster.designation == folded)
             ).scalar_one_or_none()
         if own is None:
-            return None
+            return None, None
         if own.deleted_at is not None:
             suffix = "" if own.display_sku == folded else f" (обозначение {marking})"
             raise ApiError(409, "CONFLICT", f"Артикул {own.display_sku}{suffix} удалён")
@@ -301,7 +315,12 @@ class ImportService:
                 f"Потомок типа {own.item_type} не допускается под родителем типа "
                 f"{parent.item_type} (REQ-ART-06)",
             )
-        return own
+        return own, None
+
+    def _known_projects(self) -> set[str]:
+        if self._projects is None:
+            self._projects = set(self.session.scalars(select(Project.project_code)))
+        return self._projects
 
     def _source_lines(self, revision: ItemRevision, source: str) -> list[StructureLine]:
         rows = self.session.execute(
