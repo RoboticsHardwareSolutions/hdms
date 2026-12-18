@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from decimal import Decimal
 
@@ -28,12 +29,14 @@ from hdms.domain.imports.models import (
     ParentReport,
 )
 from hdms.domain.registry.service import normalize_mpn
-from hdms.domain.registry.sku import cyrillic_chars, validate_sku
+from hdms.domain.registry.sku import CYRILLIC_LOOKALIKES, SKU_RE, cyrillic_chars
 from hdms.domain.revisions.service import RevisionService
 
 # допустимые типы потомков по типу родителя (REQ-ART-06); компонент каталога допустим везде, кроме P
 NESTING = {"A": "ADEBCG", "E": "EBCD", "B": "BE", "C": "ED"}
 STRUCTURED_TYPES = set(NESTING)
+# заглушка вместо MPN в источнике (qguide предупреждает о таких позициях): импорт не блокирует
+UNKNOWN_MPN = re.compile(r"^UNKNOWN", re.IGNORECASE)
 
 
 @dataclass
@@ -129,36 +132,42 @@ class ImportService:
         baseline_rev = draft or approved
         baseline = self._source_lines(baseline_rev, source) if baseline_rev else []
         resolved: list[ResolvedLine] = []
+        unknown_rows: list[str] = []
         keys: dict[str, int] = {}
         refdes_owner: dict[str, str] = {}
-        for line in parent.lines:
+        for index, line in enumerate(parent.lines, start=1):
+            num = line.row or index  # номер строки в источнике; для JSON/CSV — порядковый номер
             try:
                 r = self._resolve(line, item, source)
             except ApiError as exc:
-                where = f"строка {line.row}: " if line.row else ""
-                message = f"{where}{exc.message}"
+                message = f"строка {num}: {exc.message}"
                 if exc.details and exc.details != [f"row {line.row}"]:
                     message += " — " + "; ".join(exc.details)
                 preport.errors.append(message)
                 continue
             if r.key in keys:
-                preport.errors.append(
-                    f"Позиция {r.key} повторяется (строки {keys[r.key]} и {line.row})"
-                )
+                preport.errors.append(f"Позиция {r.key} повторяется (строки {keys[r.key]} и {num})")
                 continue
-            keys[r.key] = line.row or 0
+            keys[r.key] = num
             for ref in r.ref_des:
                 other = refdes_owner.get(ref)
                 if other is not None and other != r.key:
                     preport.errors.append(
-                        f"RefDes {ref} встречается дважды: {other} и {r.key} (строка {line.row})"
+                        f"RefDes {ref} встречается дважды: {other} и {r.key} (строка {num})"
                     )
                 refdes_owner[ref] = r.key
+            if r.child is None and UNKNOWN_MPN.match(r.key):
+                unknown_rows.append(str(num))
             if r.create_mpn and not any(c["mpn"] == r.create_mpn for c in report.new_components):
                 report.new_components.append(
                     {"mpn": r.create_mpn, "description": r.description or r.create_mpn}
                 )
             resolved.append(r)
+        if unknown_rows:
+            preport.warnings.append(
+                f"UNKNOWN_MPN: заглушка «Unknown…» вместо MPN — позиция реальная, "
+                f"артикул неизвестен; строки {', '.join(unknown_rows)}"
+            )
         preport.changes = self._diff(baseline, resolved)
         if draft is None:
             preport.action = "unchanged" if not preport.changes else "created"
@@ -169,32 +178,24 @@ class ImportService:
         )
 
     def _resolve(self, line: ImportLine, parent: ItemMaster, source: str) -> ResolvedLine:
-        child: ItemMaster | None = None
+        if not line.child_sku and not line.mpn:
+            raise ApiError(
+                422, "VALIDATION_ERROR", "У позиции нет ни обозначения, ни MPN", [f"row {line.row}"]
+            )
+        # обозначение ведёт на собственное изделие; в ECAD/PCB обозначение и MPN — одно поле
+        marking = (line.child_sku or line.mpn or "").strip()
+        child = self._own_item(marking, parent)
         component: Component | None = None
         create_mpn: str | None = None
-        if line.child_sku:
-            bad = cyrillic_chars(line.child_sku)
-            if bad:
-                i, ch, lat = bad[0]
+        if child is None:
+            if not line.mpn:
                 raise ApiError(
                     422,
                     "VALIDATION_ERROR",
-                    f"Артикул {line.child_sku!r} содержит кириллицу",
-                    [f"символ {i + 1} «{ch}» похож на «{lat}»"],
+                    f"Обозначение {marking!r}: изделие реестра с таким артикулом или обозначением "
+                    f"не найдено, MPN не задан",
+                    [f"row {line.row}"],
                 )
-            child = self.registry.get_item(
-                validate_sku(line.child_sku), include_deleted=True
-            )  # 404 → ошибка
-            if child.deleted_at is not None:
-                raise ApiError(409, "CONFLICT", f"Артикул {line.child_sku} удалён")
-            if parent.item_type not in NESTING or child.item_type not in NESTING[parent.item_type]:
-                raise ApiError(
-                    422,
-                    "VALIDATION_ERROR",
-                    f"Потомок типа {child.item_type} не допускается под родителем типа "
-                    f"{parent.item_type} (REQ-ART-06)",
-                )
-        elif line.mpn:
             mpn = normalize_mpn(line.mpn)
             component = self.session.execute(
                 select(Component).where(Component.mpn == mpn)
@@ -210,10 +211,6 @@ class ImportService:
                         [f"row {line.row}"],
                     )
                 create_mpn = mpn
-        else:
-            raise ApiError(
-                422, "VALIDATION_ERROR", "У позиции нет ни артикула, ни MPN", [f"row {line.row}"]
-            )
         uom = child.uom if child else (component.uom if component else (line.uom or "шт"))
         if line.uom and line.uom != uom:
             raise ApiError(
@@ -258,6 +255,53 @@ class ImportService:
             analogs=list(line.analogs),
             attrs=dict(line.attrs),
         )
+
+    def _own_item(self, marking: str, parent: ItemMaster) -> ItemMaster | None:
+        """Обозначение источника → изделие реестра; None — обозначение не адресует своё изделие.
+
+        REQ-IMP-08: п. 1 — маска ``xxY.zz.nnnnn`` → артикул; п. 1а — обозначение ЕСКД изделия
+        реестра (``3111.10010.000``) → его артикул; п. 2 — кириллица вместо латиницы → ошибка.
+        """
+        folded = " ".join(marking.split()).upper()  # каноническая форма обозначения реестра
+        own: ItemMaster | None
+        if SKU_RE.match(folded):
+            try:
+                own = self.registry.get_item(folded, include_deleted=True)
+            except ApiError as exc:
+                if exc.status_code != 404:
+                    raise
+                raise ApiError(
+                    404,
+                    "NOT_FOUND",
+                    f"Артикул {folded!r} не найден в реестре (обозначение совпадает с маской "
+                    f"xxY.zz.nnnnn — REQ-IMP-08, п. 1)",
+                ) from exc
+        elif SKU_RE.match("".join(CYRILLIC_LOOKALIKES.get(ch, ch) for ch in folded)):
+            # похоже на артикул, но набрано кириллицей — молча делать компонентом каталога нельзя
+            i, ch, latin = cyrillic_chars(folded)[0]
+            raise ApiError(
+                422,
+                "VALIDATION_ERROR",
+                f"Артикул {marking!r} содержит кириллицу",
+                [f"символ {i + 1} «{ch}» похож на «{latin}»"],
+            )
+        else:
+            own = self.session.execute(
+                select(ItemMaster).where(ItemMaster.designation == folded)
+            ).scalar_one_or_none()
+        if own is None:
+            return None
+        if own.deleted_at is not None:
+            suffix = "" if own.display_sku == folded else f" (обозначение {marking})"
+            raise ApiError(409, "CONFLICT", f"Артикул {own.display_sku}{suffix} удалён")
+        if parent.item_type not in NESTING or own.item_type not in NESTING[parent.item_type]:
+            raise ApiError(
+                422,
+                "VALIDATION_ERROR",
+                f"Потомок типа {own.item_type} не допускается под родителем типа "
+                f"{parent.item_type} (REQ-ART-06)",
+            )
+        return own
 
     def _source_lines(self, revision: ItemRevision, source: str) -> list[StructureLine]:
         rows = self.session.execute(

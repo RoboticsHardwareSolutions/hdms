@@ -45,7 +45,7 @@ const canEdit = computed(() => auth.isEngineer && selected.value?.status === 'In
 const hasRevisions = computed(() => revisions.value.length > 0)
 
 const editOpen = ref(false)
-const editForm = reactive({ name: '', repo_url: '', uom: 'шт' })
+const editForm = reactive({ name: '', designation: '', repo_url: '', uom: 'шт' })
 
 const newOpen = ref(false)
 const newForm = reactive({ change_note: '', notice_number: '' })
@@ -112,6 +112,7 @@ function back(): void {
 function openEdit(): void {
   if (!item.value) return
   editForm.name = item.value.name
+  editForm.designation = item.value.designation ?? ''
   editForm.repo_url = item.value.repo_url ?? ''
   editForm.uom = item.value.uom
   dialogFailure.value = null
@@ -119,7 +120,11 @@ function openEdit(): void {
 }
 
 async function saveEdit(): Promise<void> {
-  const body: ItemPatch = { name: editForm.name.trim(), repo_url: editForm.repo_url.trim() || null }
+  const body: ItemPatch = {
+    name: editForm.name.trim(),
+    designation: editForm.designation.trim() || null,
+    repo_url: editForm.repo_url.trim() || null,
+  }
   if (!hasRevisions.value) body.uom = editForm.uom
   const { error, response } = await api.PATCH('/api/v1/items/{sku}', { params: { path: { sku: props.sku } }, body })
   if (response.ok) {
@@ -233,6 +238,10 @@ function onLinesSaved(lines: typeof detail.value extends { lines: infer L } | nu
         <el-descriptions-item :label="t('common.labels.group')">{{ item.group }}</el-descriptions-item>
         <el-descriptions-item :label="t('common.labels.uom')">{{ item.uom }}</el-descriptions-item>
         <el-descriptions-item :label="t('common.labels.sequence')">{{ String(item.sequence_number).padStart(5, '0') }}</el-descriptions-item>
+        <el-descriptions-item :label="t('common.labels.designation')">
+          <span v-if="item.designation" class="mono">{{ item.designation }}</span>
+          <span v-else>—</span>
+        </el-descriptions-item>
         <el-descriptions-item :label="t('common.labels.createdAt')">{{ formatDateTime(item.created_at, locale) }}</el-descriptions-item>
         <el-descriptions-item :label="t('common.labels.repoUrl')">
           <a v-if="item.repo_url" :href="item.repo_url" target="_blank" rel="noopener">{{ item.repo_url }}</a>
@@ -318,6 +327,9 @@ function onLinesSaved(lines: typeof detail.value extends { lines: infer L } | nu
             <el-option v-for="uom in UOMS" :key="uom" :value="uom" :label="uom" />
           </el-select>
           <div v-if="hasRevisions" class="hint">{{ t('item.uomLocked') }}</div>
+        </el-form-item>
+        <el-form-item :label="t('common.labels.designation')">
+          <el-input v-model="editForm.designation" maxlength="32" placeholder="3111.10010.000" />
         </el-form-item>
         <el-form-item :label="t('common.labels.repoUrl')">
           <el-input v-model="editForm.repo_url" />

@@ -90,6 +90,7 @@
       "search": "Search",
       "sequence": "Number",
       "repoUrl": "Repository",
+      "designation": "ESKD designation",
       "title": "Title",
       "code": "Code",
       "role": "Role",
@@ -203,7 +204,7 @@
   },
   "items": {
     "title": "Registry",
-    "subtitle": "Items xxY.zz.nnnnn: search by SKU and name, filters by type, project and group.",
+    "subtitle": "Items xxY.zz.nnnnn: search by SKU, ESKD designation and name, filters by type, project and group.",
     "createTitle": "New item",
     "sequenceHint": "Leave empty — the generator assigns the number. Only an administrator sets it manually (REQ-ART-04).",
     "rowDeleted": "deleted"
@@ -216,6 +217,8 @@
     "uom": "UoM",
     "sequence": "Number (optional)",
     "repoUrl": "Repository (for E/B)",
+    "designation": "ESKD designation",
+    "designationHint": "The schematic and board import resolves the item by it (REQ-IMP-08, 1a). Unique in the registry.",
     "noGroups": "The project has no groups of this type — add them in Administration."
   },
   "item": {

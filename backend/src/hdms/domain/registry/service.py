@@ -271,6 +271,7 @@ class RegistryService:
         sequence_number: int | None = None,
         base_component: str | None = None,
         repo_url: str | None = None,
+        designation: str | None = None,
     ) -> ItemMaster:
         project = validate_code(project, "project", PROJECT_RE, "[A-Z]{2}")
         item_type = validate_item_type(item_type)
@@ -286,6 +287,7 @@ class RegistryService:
                 [f"допустимо: {', '.join(UOMS)}"],
             )
         base_id = self._component_id(base_component) if base_component else None
+        designation = self._designation(designation, exclude=None)
         seq, manual = self._issue_sequence(project, item_type, group, sequence_number)
         row = ItemMaster(
             project_code=project,
@@ -296,6 +298,7 @@ class RegistryService:
             uom=uom,
             base_component=base_id,
             repo_url=(repo_url or None),
+            designation=designation,
             created_by=self.user_id,
         )
         self.session.add(row)
@@ -310,6 +313,26 @@ class RegistryService:
             payload={"name": row.name, "номер задан вручную": manual},
         )
         return row
+
+    def _designation(self, value: object, *, exclude: int | None) -> str | None:
+        """Обозначение ЕСКД: без лишних пробелов, в верхнем регистре, ≤32 символа, уникально.
+
+        Каноническая форма совпадает с нормализацией MPN (``normalize_mpn``) — так импорт находит
+        изделие по обозначению из источника независимо от регистра (REQ-IMP-08, п. 1а).
+        """
+        if value is None or not str(value).strip():
+            return None
+        designation = " ".join(str(value).split()).upper()
+        if len(designation) > 32:
+            raise ApiError(422, "VALIDATION_ERROR", "Обозначение ЕСКД длиннее 32 символов")
+        clash = self.session.execute(
+            select(ItemMaster.item_id).where(ItemMaster.designation == designation)
+        ).scalar_one_or_none()
+        if clash is not None and clash != exclude:
+            raise ApiError(
+                409, "CONFLICT", f"Обозначение {designation!r} уже используется другим изделием"
+            )
+        return designation
 
     def _component_id(self, mpn: str) -> int:
         row = self.session.execute(
@@ -351,6 +374,7 @@ class RegistryService:
                 or_(
                     ItemMaster.display_sku.ilike(pattern, escape="\\"),
                     ItemMaster.name.ilike(pattern, escape="\\"),
+                    ItemMaster.designation.ilike(pattern, escape="\\"),
                 )
             )
         if item_type:
@@ -379,6 +403,7 @@ class RegistryService:
             "uom": row.uom,
             "base_component": row.base_component,
             "repo_url": row.repo_url,
+            "designation": row.designation,
         }
         if "name" in changes:
             name = changes["name"]
@@ -401,12 +426,15 @@ class RegistryService:
             )
         if "repo_url" in changes:
             row.repo_url = changes["repo_url"] or None
+        if "designation" in changes:
+            row.designation = self._designation(changes["designation"], exclude=row.item_id)
         self.session.flush()
         after = {
             "name": row.name,
             "uom": row.uom,
             "base_component": row.base_component,
             "repo_url": row.repo_url,
+            "designation": row.designation,
         }
         write_audit(
             self.session,

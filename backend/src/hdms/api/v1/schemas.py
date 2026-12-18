@@ -84,6 +84,14 @@ class ItemIn(BaseModel):
         default=None, description="MPN исходного покупного изделия (REQ-ART-07)"
     )
     repo_url: str | None = None
+    designation: str | None = Field(
+        default=None,
+        max_length=32,
+        description=(
+            "Обозначение ЕСКД изделия (3111.10010.000): необязательно, уникально в реестре; "
+            "импорт находит изделие по нему (REQ-IMP-08, п. 1а)"
+        ),
+    )
 
     _clean = field_validator("project", "group")(_no_cyrillic)
 
@@ -93,6 +101,9 @@ class ItemPatch(BaseModel):
     uom: Uom | None = None
     base_component: str | None = None
     repo_url: str | None = None
+    designation: str | None = Field(
+        default=None, max_length=32, description="null — снять обозначение"
+    )
 
 
 class ItemOut(BaseModel):
@@ -105,6 +116,7 @@ class ItemOut(BaseModel):
     uom: str
     base_component: BaseComponentRef | None
     repo_url: str | None
+    designation: str | None = Field(description="Обозначение ЕСКД в канонической форме")
     created_at: datetime
     deleted_at: datetime | None
 
@@ -122,6 +134,7 @@ class ItemOut(BaseModel):
             if base
             else None,
             repo_url=row.repo_url,
+            designation=row.designation,
             created_at=row.created_at,
             deleted_at=row.deleted_at,
         )

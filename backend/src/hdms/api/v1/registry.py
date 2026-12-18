@@ -160,6 +160,7 @@ def create_item(body: ItemIn, user: Engineer, db: Db) -> ItemOut:
         sequence_number=body.sequence_number,
         base_component=body.base_component,
         repo_url=body.repo_url,
+        designation=body.designation,
     )
     db.commit()
     return ItemOut.of(row, _base_component(db, row.base_component))

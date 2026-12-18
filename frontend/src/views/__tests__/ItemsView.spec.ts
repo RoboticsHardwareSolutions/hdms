@@ -32,7 +32,7 @@ describe('ItemsView', () => {
         return Promise.resolve({
           data: {
             meta: { total: 1, limit: 50, offset: 0 },
-            items: [{ sku: 'GAD.32.00002', project: 'GA', type: 'D', group: '32', sequence_number: 2, name: 'Кронштейн', uom: 'шт', base_component: null, repo_url: null, created_at: '2026-12-17T00:00:00Z', deleted_at: null }],
+            items: [{ sku: 'GAD.32.00002', project: 'GA', type: 'D', group: '32', sequence_number: 2, name: 'Кронштейн', uom: 'шт', base_component: null, repo_url: null, designation: '3111.10010.000', created_at: '2026-12-17T00:00:00Z', deleted_at: null }],
           },
           error: undefined,
           response: new Response(null, { status: 200 }),
@@ -59,6 +59,7 @@ describe('ItemsView', () => {
     const text = wrapper.text()
     expect(text).toContain('GAD.32.00002')
     expect(text).toContain('Кронштейн')
+    expect(text).toContain('3111.10010.000') // обозначение ЕСКД — в списке реестра
     const itemsCall = getMock.mock.calls.find((c) => c[0] === '/api/v1/items')
     expect(itemsCall?.[1]).toMatchObject({ params: { query: { limit: 50, offset: 0, include_deleted: false } } })
     wrapper.unmount()

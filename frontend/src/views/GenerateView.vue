@@ -19,7 +19,7 @@ const router = useRouter()
 const auth = useAuthStore()
 const dicts = useDictsStore()
 
-const form = reactive({ project: '', type: '', group: '', name: '', uom: 'шт' })
+const form = reactive({ project: '', type: '', group: '', name: '', designation: '', uom: 'шт' })
 const next = ref<NextNumberOut | null>(null)
 const created = ref<ItemOut | null>(null)
 const failure = ref<ApiFailure | null>(null)
@@ -75,6 +75,7 @@ async function create(): Promise<void> {
       type: form.type,
       group: form.group,
       name: form.name.trim(),
+      designation: form.designation.trim() || null,
       uom: form.uom,
     },
   })
@@ -85,6 +86,7 @@ async function create(): Promise<void> {
     const ok = await copyText(data.sku)
     if (!ok) ElMessage.warning(t('common.copyFailed'))
     form.name = ''
+    form.designation = ''
     await preview()
   } else {
     failure.value = failureOf(error, response)
@@ -131,6 +133,9 @@ function openCard(): void {
       </el-form-item>
       <el-form-item :label="t('common.labels.name')">
         <el-input v-model="form.name" style="width: 320px" @keyup.enter="create" />
+      </el-form-item>
+      <el-form-item :label="t('common.labels.designation')">
+        <el-input v-model="form.designation" maxlength="32" style="width: 320px" placeholder="3111.10010.000" />
       </el-form-item>
       <el-form-item :label="t('common.labels.uom')">
         <el-select v-model="form.uom" style="width: 160px">

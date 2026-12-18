@@ -154,6 +154,7 @@ class ItemMaster(Base):
     group_code: Mapped[str] = mapped_column(CHAR(2))
     sequence_number: Mapped[int] = mapped_column(Integer)
     display_sku: Mapped[str] = mapped_column(String(12), Computed(SKU_EXPR, persisted=True))
+    designation: Mapped[str | None] = mapped_column(String(32))  # обозначение ЕСКД (3111.10010.000)
     name: Mapped[str] = mapped_column(String(255))
     uom: Mapped[str] = mapped_column(String(4), default="шт", server_default=text("'шт'"))
     base_component: Mapped[int | None] = mapped_column(ForeignKey("component.component_id"))
@@ -176,6 +177,12 @@ class ItemMaster(Base):
             text("(display_sku || ' ' || name)"),
             postgresql_using="gin",
             postgresql_ops={"(display_sku || ' ' || name)": "gin_trgm_ops"},
+        ),
+        Index(
+            "uq_item_master_designation",
+            "designation",
+            unique=True,
+            postgresql_where=text("designation IS NOT NULL"),
         ),
         ForeignKeyConstraint(
             ["project_code", "item_type", "group_code"],

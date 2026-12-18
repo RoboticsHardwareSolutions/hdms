@@ -186,6 +186,8 @@ def test_errors_block_whole_import_atomically(
         ),  # материалы не создаются сами
         ({"mpn": "ПВС 4х1,5 кв.мм белый", "quantity": 1, "uom": "шт"}, "≠ единице потомка"),
         ({"child_sku": "GAE.ZZ.00001", "quantity": 1}, "не найден"),
+        ({"mpn": "GAE.ZZ.00001", "quantity": 1}, "совпадает с маской"),  # Article number по маске
+        ({"mpn": "GAС.AV.00001", "quantity": 1}, "кириллицу"),  # маска, набранная кириллицей
         ({"child_sku": "GAD.32.00000", "quantity": 1, "ref_des": ["R1"]}, ""),
     ],
 )
@@ -224,6 +226,9 @@ def test_qet_parts_list_file_import(client: TestClient, world: dict[str, str]) -
         headers=AUTH,
     )
     assert r.json()["parents"][0]["action"] == "created:01"
+    # Article number по маске артикула — своё изделие, а не новый компонент каталога (REQ-IMP-08, п. 1)
+    assert "GAD.32.00000" not in {c["mpn"] for c in r.json()["new_components"]}
+    assert client.get("/api/v1/components/GAD.32.00000", headers=AUTH).status_code == 404
 
 
 def test_generic_csv_and_role_checks(
@@ -283,3 +288,192 @@ def test_cycle_across_imported_parents_is_detected(
     r = client.post("/api/v1/import", json=body, headers=AUTH)
     assert r.json()["ok"] is False
     assert any("цикл" in e for e in r.json()["parents"][0]["errors"])
+
+
+def _board(client: TestClient, name: str, **fields: object) -> dict:
+    """Изделие типа B в проекте GA (проект и группа «Платы» заводятся при первом вызове)."""
+    client.post("/api/v1/projects", json={"project_code": "GA", "title": "GA"}, headers=AUTH)
+    client.post(
+        "/api/v1/projects/GA/groups",
+        json={"item_type": "B", "group_code": "ZY", "title": "Платы"},
+        headers=AUTH,
+    )
+    r = client.post(
+        "/api/v1/items",
+        json={"project": "GA", "type": "B", "group": "ZY", "name": name, **fields},
+        headers=AUTH,
+    )
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def test_eskd_designation_is_canonical_unique_and_searchable(client: TestClient) -> None:
+    """«Обозначение ЕСКД»: каноническая форма, уникальность при создании и правке, поиск, журнал."""
+    board = _board(client, "PGV PCB", designation="  3111.10010.000 ")
+    assert board["designation"] == "3111.10010.000"
+    found = client.get("/api/v1/items", params={"q": "10010"}, headers=AUTH).json()
+    assert [i["sku"] for i in found["items"]] == [board["sku"]]
+    other = _board(client, "Плата ТОФ")
+    # одно обозначение — одно изделие, независимо от регистра и пробелов
+    r = client.post(
+        "/api/v1/items",
+        json={
+            "project": "GA",
+            "type": "B",
+            "group": "ZY",
+            "name": "дубль",
+            "designation": " 3111.10010.000",
+        },
+        headers=AUTH,
+    )
+    assert r.status_code == 409
+    r = client.patch(
+        f"/api/v1/items/{other['sku']}", json={"designation": "3111.10010.000"}, headers=AUTH
+    )
+    assert r.status_code == 409
+    # повторно своё обозначение сохраняется; чужое — присваивается и попадает в журнал; null — снять
+    r = client.patch(
+        f"/api/v1/items/{board['sku']}",
+        json={"name": "PGV PCB", "designation": "3111.10010.000"},
+        headers=AUTH,
+    )
+    assert r.status_code == 200
+    assert r.json()["designation"] == "3111.10010.000"
+    r = client.patch(
+        f"/api/v1/items/{other['sku']}", json={"designation": "3111.10022.000"}, headers=AUTH
+    )
+    assert r.json()["designation"] == "3111.10022.000"
+    audit = client.get(f"/api/v1/items/{other['sku']}/audit", headers=AUTH).json()
+    assert audit[0]["action"] == "update"
+    assert audit[0]["payload"]["after"]["designation"] == "3111.10022.000"
+    r = client.patch(f"/api/v1/items/{other['sku']}", json={"designation": None}, headers=AUTH)
+    assert r.status_code == 200
+    assert r.json()["designation"] is None
+    assert r.json()["name"] == "Плата ТОФ"  # остальные поля не тронуты
+
+
+def test_own_item_resolved_by_eskd_designation(client: TestClient, world: dict[str, str]) -> None:
+    """REQ-IMP-08, п. 1а: обозначение ЕСКД изделия реестра → его артикул, а не компонент каталога."""
+    board = _board(client, "PGV PCB", designation="3111.10010.000")
+    client.post(
+        "/api/v1/items",
+        json={
+            "project": "GA",
+            "type": "D",
+            "group": "32",
+            "name": "Деталь",
+            "designation": "3111.20001.000",
+        },
+        headers=AUTH,
+    )
+    lines = [
+        {"mpn": "3111.10010.000", "description": "PGV PCB", "quantity": 1},  # плата по обозначению
+        {"mpn": "PLC-XL-01", "description": "BareMetal PLC XL", "quantity": 1},
+    ]
+    rep = client.post("/api/v1/import", json=_payload(world["sch"], lines), headers=AUTH).json()
+    assert rep["ok"], rep["parents"][0]["errors"]
+    assert {c["key"] for c in rep["parents"][0]["changes"]} == {board["sku"], "PLC-XL-01"}
+    assert [c["mpn"] for c in rep["new_components"]] == [
+        "PLC-XL-01"
+    ]  # плата — не компонент каталога
+    client.post("/api/v1/import", json=_payload(world["sch"], lines, dry_run=False), headers=AUTH)
+    detail = client.get(f"/api/v1/items/{world['sch']}/revisions/01", headers=AUTH).json()
+    line = next(ln for ln in detail["lines"] if ln["child_sku"] == board["sku"])
+    assert line["child_type"] == "B"
+    assert client.get("/api/v1/components/3111.10010.000", headers=AUTH).status_code == 404
+    # иерархия та же, что для артикула: D под платой B не допускается (REQ-ART-06)
+    rep = client.post(
+        "/api/v1/import",
+        json=_payload(board["sku"], [{"mpn": "3111.20001.000", "quantity": 1}]),
+        headers=AUTH,
+    ).json()
+    assert rep["ok"] is False
+    assert any("REQ-ART-06" in e for e in rep["parents"][0]["errors"])
+
+
+def test_designation_of_deleted_item_is_an_error(client: TestClient, world: dict[str, str]) -> None:
+    """Изделие по обозначению удалено — ошибка импорта, а не тихо созданный компонент каталога."""
+    board = _board(client, "Плата старая", designation="3111.30001.000")
+    assert client.delete(f"/api/v1/items/{board['sku']}", headers=AUTH).status_code == 204
+    r = client.post(
+        "/api/v1/import",
+        json=_payload(world["sch"], [{"mpn": "3111.30001.000", "quantity": 1}]),
+        headers=AUTH,
+    )
+    assert r.status_code == 200
+    assert r.json()["ok"] is False
+    assert "удалён" in r.json()["parents"][0]["errors"][0]
+
+
+def test_unknown_mpn_placeholder_is_warned_not_blocked(
+    client: TestClient, world: dict[str, str]
+) -> None:
+    """Заглушка «Unknown…» вместо MPN: позиция импортируется, отчёт предупреждает UNKNOWN_MPN."""
+    lines = [
+        {"mpn": "JST-XH-4", "description": "JST XH2.54", "quantity": 2},
+        {"mpn": "Unknown 1", "description": "Клемма", "quantity": 5},
+        {"mpn": "UNKNOWN43958072984234398", "description": "DIN-рейка", "quantity": 1},
+    ]
+    r = client.post(
+        "/api/v1/import", json=_payload(world["sch"], lines, dry_run=False), headers=AUTH
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["ok"]
+    warnings = r.json()["parents"][0]["warnings"]
+    assert len(warnings) == 1
+    assert warnings[0].startswith("UNKNOWN_MPN")
+    assert "строки 2, 3" in warnings[0]
+    # предупреждение остаётся и при повторном импорте, когда заглушки уже лежат в каталоге
+    r = client.post("/api/v1/import", json=_payload(world["sch"], lines), headers=AUTH)
+    assert r.json()["parents"][0]["action"] == "unchanged"
+    assert r.json()["parents"][0]["warnings"] == warnings
+
+
+def test_sku_in_article_number_resolves_to_own_item(
+    client: TestClient, world: dict[str, str]
+) -> None:
+    """REQ-IMP-08, п. 1: Article number по маске — своё изделие, а не новый компонент каталога."""
+    parts = PARTS_LIST.replace("GAD.32.00000", "gad.32.00000")  # регистр источника не важен
+    r = client.post(
+        "/api/v1/import/qet/file",
+        files={"file": ("parts list_шкаф.csv", parts.encode("utf-8-sig"), "text/csv")},
+        data={"parent_sku": world["sch"], "dry_run": "false"},
+        headers=AUTH,
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["parents"][0]["action"] == "created:01"
+    assert "GAD.32.00000" not in {c["mpn"] for c in r.json()["new_components"]}
+    detail = client.get(f"/api/v1/items/{world['sch']}/revisions/01", headers=AUTH).json()
+    assert any(ln["child_sku"] == world["det"] for ln in detail["lines"])
+
+
+def test_mcad_marking_and_product_code(client: TestClient, world: dict[str, str]) -> None:
+    """КОМПАС: «Обозначение» покупного не по маске не мешает разрешению по «Коду продукции»;
+    обозначение без артикула, обозначения ЕСКД и кода — ошибка (REQ-IMP-KOM-03)."""
+    body = {
+        "source_system": "MCAD",
+        "dry_run": True,
+        "assemblies": [
+            {
+                "parent_sku": world["asm"],
+                "lines": [
+                    {
+                        "child_sku": "Болт М6х20",
+                        "mpn": "DIN 912 M6x20",
+                        "description": "Болт",
+                        "quantity": 4,
+                    },
+                    {"child_sku": "3111.99999.000", "description": "Сборка", "quantity": 1},
+                ],
+            }
+        ],
+    }
+    r = client.post("/api/v1/import", json=body, headers=AUTH)
+    assert r.status_code == 200, r.text
+    rep = r.json()
+    assert rep["ok"] is False
+    errors = rep["parents"][0]["errors"]
+    assert len(errors) == 1
+    assert "3111.99999.000" in errors[0]  # обозначение не разрешено — ошибка с номером строки
+    assert "не найдено" in errors[0]
+    assert [c["mpn"] for c in rep["new_components"]] == ["DIN 912 M6X20"]

@@ -989,6 +989,11 @@ export interface components {
             base_component?: string | null;
             /** Repo Url */
             repo_url?: string | null;
+            /**
+             * Designation
+             * @description Обозначение ЕСКД изделия (3111.10010.000): необязательно, уникально в реестре; импорт находит изделие по нему (REQ-IMP-08, п. 1а)
+             */
+            designation?: string | null;
         };
         /** ItemOut */
         ItemOut: {
@@ -1010,6 +1015,11 @@ export interface components {
             /** Repo Url */
             repo_url: string | null;
             /**
+             * Designation
+             * @description Обозначение ЕСКД в канонической форме
+             */
+            designation: string | null;
+            /**
              * Created At
              * Format: date-time
              */
@@ -1027,6 +1037,11 @@ export interface components {
             base_component?: string | null;
             /** Repo Url */
             repo_url?: string | null;
+            /**
+             * Designation
+             * @description null — снять обозначение
+             */
+            designation?: string | null;
         };
         /** ItemSearchOut */
         ItemSearchOut: {

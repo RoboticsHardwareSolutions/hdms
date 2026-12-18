@@ -95,7 +95,7 @@ function onCreated(item: ItemOut): void {
 
     <el-form inline class="filters" @submit.prevent="search">
       <el-form-item :label="t('common.labels.search')">
-        <el-input v-model="filters.q" clearable :placeholder="t('common.labels.sku') + ' / ' + t('common.labels.name')" @keyup.enter="search" @clear="search" />
+        <el-input v-model="filters.q" clearable :placeholder="t('common.labels.sku') + ' / ' + t('common.labels.designation') + ' / ' + t('common.labels.name')" @keyup.enter="search" @clear="search" />
       </el-form-item>
       <el-form-item :label="t('common.labels.type')">
         <el-select v-model="filters.type" clearable style="width: 150px" @change="search">
@@ -133,6 +133,11 @@ function onCreated(item: ItemOut): void {
         </template>
       </el-table-column>
       <el-table-column :label="t('common.labels.name')" min-width="240" prop="name" />
+      <el-table-column :label="t('common.labels.designation')" width="150">
+        <template #default="{ row }">
+          <span v-if="(row as ItemOut).designation" class="mono">{{ (row as ItemOut).designation }}</span>
+        </template>
+      </el-table-column>
       <el-table-column :label="t('common.labels.type')" width="170">
         <template #default="{ row }">
           <TypeTag :type="(row as ItemOut).type" />

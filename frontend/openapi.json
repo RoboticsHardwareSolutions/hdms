@@ -3828,6 +3828,19 @@
               }
             ],
             "title": "Repo Url"
+          },
+          "designation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Designation",
+            "description": "Обозначение ЕСКД изделия (3111.10010.000): необязательно, уникально в реестре; импорт находит изделие по нему (REQ-IMP-08, п. 1а)"
           }
         },
         "type": "object",
@@ -3890,6 +3903,18 @@
             ],
             "title": "Repo Url"
           },
+          "designation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Designation",
+            "description": "Обозначение ЕСКД в канонической форме"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -3919,6 +3944,7 @@
           "uom",
           "base_component",
           "repo_url",
+          "designation",
           "created_at",
           "deleted_at"
         ],
@@ -3974,6 +4000,19 @@
               }
             ],
             "title": "Repo Url"
+          },
+          "designation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Designation",
+            "description": "null — снять обозначение"
           }
         },
         "type": "object",

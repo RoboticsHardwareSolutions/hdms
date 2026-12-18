@@ -32,6 +32,7 @@ const form = reactive({
   name: '',
   uom: 'шт' as string,
   sequence_number: '',
+  designation: '',
   repo_url: '',
 })
 
@@ -68,6 +69,7 @@ watch(
     form.name = ''
     form.uom = 'шт'
     form.sequence_number = ''
+    form.designation = ''
     form.repo_url = ''
     await dicts.ensureLoaded()
   },
@@ -95,6 +97,7 @@ async function submit(): Promise<void> {
     group: form.group,
     name: form.name.trim(),
     uom: form.uom,
+    designation: form.designation.trim() || null,
     repo_url: form.repo_url.trim() || null,
   }
   const seq = form.sequence_number.trim()
@@ -149,6 +152,10 @@ async function submit(): Promise<void> {
       </el-form-item>
       <el-form-item v-if="auth.isAdmin" :label="t('itemForm.sequence')">
         <el-input v-model="form.sequence_number" :placeholder="t('items.sequenceHint')" />
+      </el-form-item>
+      <el-form-item :label="t('itemForm.designation')">
+        <el-input v-model="form.designation" maxlength="32" placeholder="3111.10010.000" />
+        <div class="hint">{{ t('itemForm.designationHint') }}</div>
       </el-form-item>
       <el-form-item :label="t('itemForm.repoUrl')">
         <el-input v-model="form.repo_url" placeholder="https://github.com/org/repo" />
