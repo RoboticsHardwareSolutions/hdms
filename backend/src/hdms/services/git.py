@@ -81,7 +81,7 @@ def authenticated_url(repo_url: str, settings: Settings) -> str:
     secret = settings.git_tokens_json.get(host)
     if not secret:
         return repo_url
-    # "токен" — PAT (oauth2 для GitLab, x-access-token для GitHub); "user:токен" — deploy/project-токен
+    # «токен» — PAT (oauth2 для GitLab, x-access-token для GitHub); «user:токен» — deploy-токен
     user, sep, token = secret.partition(":")
     if not sep:
         token = secret
