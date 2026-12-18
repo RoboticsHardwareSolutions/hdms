@@ -218,7 +218,7 @@
     "sequence": "Number (optional)",
     "repoUrl": "Repository (for E/B)",
     "designation": "ESKD designation",
-    "designationHint": "The schematic and board import resolves the item by it (REQ-IMP-08, 1a). Unique in the registry.",
+    "designationHint": "The import — KOMPAS, schematics, boards — resolves the item by it (REQ-IMP-08, 1a). Unique in the registry.",
     "noGroups": "The project has no groups of this type — add them in Administration."
   },
   "item": {
