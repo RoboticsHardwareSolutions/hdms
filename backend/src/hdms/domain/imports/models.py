@@ -20,6 +20,8 @@ class ImportLine:
     uom: str | None = None  # единица из источника; сверяется с потомком (REQ-DM-04)
     ref_des: list[str] = field(default_factory=list)
     material_quantities: list[Decimal | None] = field(default_factory=list)
+    analogs: list[str] = field(default_factory=list)  # Alternative Part (Altium)
+    attrs: dict[str, str] = field(default_factory=dict)  # Comment, Footprint, JLCPCB Part
     row: int | None = None  # номер строки в источнике (для отчёта)
 
 

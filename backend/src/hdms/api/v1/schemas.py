@@ -395,3 +395,21 @@ class ImportReportOut(BaseModel):
     parents: list[ParentReportOut]
     new_components: list[NewComponentOut]
     errors: list[ImportErrorOut]
+
+
+# --- импорт с релиза (REQ-IMP-09) ------------------------------------------------------------
+
+
+class ReleaseImportIn(BaseModel):
+    parent_sku: str = Field(min_length=1)
+    tag: str = Field(pattern=r"^v\.?\d+\.\d+\.\d+$", examples=["v0.1.2"])
+    dry_run: bool = True
+
+
+class ReleaseImportOut(BaseModel):
+    report: ImportReportOut
+    revision_code: str | None
+    tag: str
+    commit: str | None
+    files: list[str]
+    params: dict[str, Any] = Field(default_factory=dict)

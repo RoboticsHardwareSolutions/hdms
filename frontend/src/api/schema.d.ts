@@ -519,6 +519,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/import/qet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Qet Release
+         * @description Ревизия E из тега (repo_url изделия): parts list*.csv → состав, doc/ → файлы.
+         */
+        post: operations["importQetRelease"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import/altium": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Altium Release
+         * @description Ревизия B из тега: Bill of Materials → состав, board_options.txt → params, doc/ → файлы.
+         */
+        post: operations["importAltiumRelease"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import/qet/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Qet Archive
+         * @description Тот же коммит архивом (zip/tar.gz корня репозитория), SHA вручную (REQ-IMP-09).
+         */
+        post: operations["importQetArchive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import/altium/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Altium Archive */
+        post: operations["importAltiumArchive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import/altium/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Altium Bom File
+         * @description Только Bill of Materials без релиза (cp1251, `,`).
+         */
+        post: operations["importAltiumBomFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -559,6 +656,40 @@ export interface components {
             /** Description */
             description: string;
         };
+        /** Body_importAltiumArchive */
+        Body_importAltiumArchive: {
+            /**
+             * Archive
+             * Format: binary
+             */
+            archive: string;
+            /** Parent Sku */
+            parent_sku: string;
+            /** Tag */
+            tag: string;
+            /** Commit Sha */
+            commit_sha: string;
+            /**
+             * Dry Run
+             * @default true
+             */
+            dry_run: boolean;
+        };
+        /** Body_importAltiumBomFile */
+        Body_importAltiumBomFile: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /** Parent Sku */
+            parent_sku: string;
+            /**
+             * Dry Run
+             * @default true
+             */
+            dry_run: boolean;
+        };
         /** Body_importCsvFile */
         Body_importCsvFile: {
             /**
@@ -575,6 +706,25 @@ export interface components {
             dry_run: boolean;
             /** Parent Sku */
             parent_sku?: string | null;
+        };
+        /** Body_importQetArchive */
+        Body_importQetArchive: {
+            /**
+             * Archive
+             * Format: binary
+             */
+            archive: string;
+            /** Parent Sku */
+            parent_sku: string;
+            /** Tag */
+            tag: string;
+            /** Commit Sha */
+            commit_sha: string;
+            /**
+             * Dry Run
+             * @default true
+             */
+            dry_run: boolean;
         };
         /** Body_importQetFile */
         Body_importQetFile: {
@@ -1055,6 +1205,37 @@ export interface components {
             project_code: string;
             /** Title */
             title: string;
+        };
+        /** ReleaseImportIn */
+        ReleaseImportIn: {
+            /** Parent Sku */
+            parent_sku: string;
+            /**
+             * Tag
+             * @example v0.1.2
+             */
+            tag: string;
+            /**
+             * Dry Run
+             * @default true
+             */
+            dry_run: boolean;
+        };
+        /** ReleaseImportOut */
+        ReleaseImportOut: {
+            report: components["schemas"]["ImportReportOut"];
+            /** Revision Code */
+            revision_code: string | null;
+            /** Tag */
+            tag: string;
+            /** Commit */
+            commit: string | null;
+            /** Files */
+            files: string[];
+            /** Params */
+            params?: {
+                [key: string]: unknown;
+            };
         };
         /** RevisionDetailOut */
         RevisionDetailOut: {
@@ -2653,6 +2834,216 @@ export interface operations {
         requestBody: {
             content: {
                 "multipart/form-data": components["schemas"]["Body_importCsvFile"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportReportOut"];
+                };
+            };
+            /** @description Требуется действительный токен */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR / IMPORT_FAILED: ничего не изменено */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    importQetRelease: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReleaseImportIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseImportOut"];
+                };
+            };
+            /** @description Требуется действительный токен */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR / IMPORT_FAILED: ничего не изменено */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    importAltiumRelease: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReleaseImportIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseImportOut"];
+                };
+            };
+            /** @description Требуется действительный токен */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR / IMPORT_FAILED: ничего не изменено */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    importQetArchive: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_importQetArchive"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseImportOut"];
+                };
+            };
+            /** @description Требуется действительный токен */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR / IMPORT_FAILED: ничего не изменено */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    importAltiumArchive: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_importAltiumArchive"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseImportOut"];
+                };
+            };
+            /** @description Требуется действительный токен */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR / IMPORT_FAILED: ничего не изменено */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    importAltiumBomFile: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_importAltiumBomFile"];
             };
         };
         responses: {

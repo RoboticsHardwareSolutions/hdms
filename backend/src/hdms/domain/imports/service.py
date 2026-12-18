@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 
 from sqlalchemy import delete, select
@@ -48,6 +48,8 @@ class ResolvedLine:
     quantity: Decimal
     ref_des: list[str]
     row: int | None
+    analogs: list[str] = field(default_factory=list)
+    attrs: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -253,6 +255,8 @@ class ImportService:
             quantity=quantity,
             ref_des=list(line.ref_des),
             row=line.row,
+            analogs=list(line.analogs),
+            attrs=dict(line.attrs),
         )
 
     def _source_lines(self, revision: ItemRevision, source: str) -> list[StructureLine]:
@@ -338,6 +342,8 @@ class ImportService:
                         description=(r.description or r.create_mpn)[:255],
                         manufacturer=r.manufacturer,
                         uom=r.uom,
+                        analogs=[normalize_mpn(a) for a in r.analogs if a.strip()],
+                        attrs=r.attrs,
                         created_by=self.registry.user_id,
                     )
                     self.session.add(component)

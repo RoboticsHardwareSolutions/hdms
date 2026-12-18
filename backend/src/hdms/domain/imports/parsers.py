@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 from decimal import Decimal, InvalidOperation
 
 from hdms.core.errors import ApiError
@@ -162,3 +163,114 @@ def parse_generic_csv(text: str, parent_sku: str | None = None) -> list[ParentIm
     if not parents:
         raise ApiError(422, "VALIDATION_ERROR", "В CSV нет позиций")
     return list(parents.values())
+
+
+ALT_COLUMNS = (
+    "Description",
+    "Comment",
+    "Designator",
+    "Footprint",
+    "Part",
+    "Alternative Part",
+    "Quantity",
+)
+ALT_OPTIONAL = ("JLCPCB Part",)  # есть не во всех проектах Altium
+MOUNTING_HOLE = re.compile(r"^M[3-6]$", re.IGNORECASE)
+
+
+def parse_altium_bom(data: bytes) -> list[ImportLine]:
+    """`doc/pcb/Bill of Materials-*.csv` (REQ-IMP-ALT-01…04): cp1251, `,`, заданный набор колонок.
+
+    Строки крепёжных отверстий (Footprint M3–M6) пропускаются. Позиция = Part; Designator → RefDes
+    (Quantity обязан равняться числу Designator); Alternative Part → аналоги; Comment, Footprint,
+    JLCPCB Part → атрибуты компонента. Один Part в разных строках — ошибка.
+    """
+    try:
+        text = data.decode("cp1251")
+    except UnicodeDecodeError as exc:
+        raise ApiError(422, "VALIDATION_ERROR", "BOM Altium не читается как cp1251") from exc
+    rows = _rows(text, ",")
+    if not rows:
+        raise ApiError(422, "VALIDATION_ERROR", "Пустой файл BOM")
+    header = [cell.strip() for cell in rows[0]]
+    index = {name: i for i, name in enumerate(header) if name}
+    missing = [c for c in ALT_COLUMNS if c not in index]
+    if missing:
+        raise ApiError(422, "VALIDATION_ERROR", "В BOM нет колонок", missing)
+    lines: list[ImportLine] = []
+    seen: dict[str, int] = {}
+    for row_no, row in enumerate(rows[1:], start=2):
+        if not any(cell.strip() for cell in row):
+            if row_no == 2:
+                continue  # пустая строка сразу после заголовка допускается
+            raise ApiError(
+                422,
+                "VALIDATION_ERROR",
+                f"Строка {row_no}: пустая строка в теле BOM",
+                [f"row {row_no}"],
+            )
+        cells = {name: (row[i] if i < len(row) else "").strip() for name, i in index.items()}
+        if MOUNTING_HOLE.match(cells["Footprint"]):
+            continue
+        for required in ("Part", "Description", "Designator"):
+            if not cells[required]:
+                raise ApiError(
+                    422,
+                    "VALIDATION_ERROR",
+                    f"Строка {row_no}: пустой {required}",
+                    [f"row {row_no}"],
+                )
+        designators = [d.strip() for d in cells["Designator"].split(",") if d.strip()]
+        try:
+            quantity = int(cells["Quantity"] or "0")
+        except ValueError as exc:
+            raise ApiError(
+                422,
+                "VALIDATION_ERROR",
+                f"Строка {row_no}: нечисловое Quantity {cells['Quantity']!r}",
+            ) from exc
+        if quantity != len(designators):
+            raise ApiError(
+                422,
+                "VALIDATION_ERROR",
+                f"Строка {row_no}: Quantity={quantity} ≠ числу Designator "
+                f"({len(designators)}) для {cells['Part']}",
+                [f"row {row_no}"],
+            )
+        part = cells["Part"]
+        if part in seen:
+            raise ApiError(
+                422,
+                "VALIDATION_ERROR",
+                f"Строка {row_no}: Part {part!r} повторяется (первая — строка {seen[part]})",
+                [f"row {row_no}"],
+            )
+        seen[part] = row_no
+        attrs = {k: cells[k] for k in ("Comment", "Footprint", *ALT_OPTIONAL) if cells.get(k)}
+        lines.append(
+            ImportLine(
+                mpn=part,
+                description=cells["Description"],
+                quantity=Decimal(quantity),
+                uom="шт",
+                ref_des=designators,
+                analogs=[cells["Alternative Part"]] if cells["Alternative Part"] else [],
+                attrs=attrs,
+                row=row_no,
+            )
+        )
+    if not lines:
+        raise ApiError(422, "VALIDATION_ERROR", "В BOM нет позиций")
+    return lines
+
+
+def parse_board_options(data: bytes) -> dict[str, object]:
+    """`doc/pcb/board_options.txt` (TOML, REQ-IMP-ALT-05) → параметры ревизии."""
+    import tomllib
+
+    try:
+        return dict(tomllib.loads(data.decode("utf-8")))
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
+        raise ApiError(
+            422, "VALIDATION_ERROR", f"board_options.txt не читается как TOML: {exc}"
+        ) from exc

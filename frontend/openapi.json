@@ -2516,6 +2516,320 @@
           }
         }
       }
+    },
+    "/api/v1/import/qet": {
+      "post": {
+        "tags": [
+          "import"
+        ],
+        "summary": "Import Qet Release",
+        "description": "Ревизия E из тега (repo_url изделия): parts list*.csv → состав, doc/ → файлы.",
+        "operationId": "importQetRelease",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseImportIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseImportOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Требуется действительный токен",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR / IMPORT_FAILED: ничего не изменено"
+          }
+        }
+      }
+    },
+    "/api/v1/import/altium": {
+      "post": {
+        "tags": [
+          "import"
+        ],
+        "summary": "Import Altium Release",
+        "description": "Ревизия B из тега: Bill of Materials → состав, board_options.txt → params, doc/ → файлы.",
+        "operationId": "importAltiumRelease",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseImportIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseImportOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Требуется действительный токен",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR / IMPORT_FAILED: ничего не изменено"
+          }
+        }
+      }
+    },
+    "/api/v1/import/qet/archive": {
+      "post": {
+        "tags": [
+          "import"
+        ],
+        "summary": "Import Qet Archive",
+        "description": "Тот же коммит архивом (zip/tar.gz корня репозитория), SHA вручную (REQ-IMP-09).",
+        "operationId": "importQetArchive",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_importQetArchive"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseImportOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Требуется действительный токен",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR / IMPORT_FAILED: ничего не изменено"
+          }
+        }
+      }
+    },
+    "/api/v1/import/altium/archive": {
+      "post": {
+        "tags": [
+          "import"
+        ],
+        "summary": "Import Altium Archive",
+        "operationId": "importAltiumArchive",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_importAltiumArchive"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseImportOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Требуется действительный токен",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR / IMPORT_FAILED: ничего не изменено"
+          }
+        }
+      }
+    },
+    "/api/v1/import/altium/file": {
+      "post": {
+        "tags": [
+          "import"
+        ],
+        "summary": "Import Altium Bom File",
+        "description": "Только Bill of Materials без релиза (cp1251, `,`).",
+        "operationId": "importAltiumBomFile",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_importAltiumBomFile"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReportOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Требуется действительный токен",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR / IMPORT_FAILED: ничего не изменено"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2640,6 +2954,66 @@
         ],
         "title": "BaseComponentRef"
       },
+      "Body_importAltiumArchive": {
+        "properties": {
+          "archive": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "Archive"
+          },
+          "parent_sku": {
+            "type": "string",
+            "title": "Parent Sku"
+          },
+          "tag": {
+            "type": "string",
+            "title": "Tag"
+          },
+          "commit_sha": {
+            "type": "string",
+            "title": "Commit Sha"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "title": "Dry Run",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "archive",
+          "parent_sku",
+          "tag",
+          "commit_sha"
+        ],
+        "title": "Body_importAltiumArchive"
+      },
+      "Body_importAltiumBomFile": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "parent_sku": {
+            "type": "string",
+            "title": "Parent Sku"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "title": "Dry Run",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "file",
+          "parent_sku"
+        ],
+        "title": "Body_importAltiumBomFile"
+      },
       "Body_importCsvFile": {
         "properties": {
           "file": {
@@ -2675,6 +3049,41 @@
           "source_system"
         ],
         "title": "Body_importCsvFile"
+      },
+      "Body_importQetArchive": {
+        "properties": {
+          "archive": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "Archive"
+          },
+          "parent_sku": {
+            "type": "string",
+            "title": "Parent Sku"
+          },
+          "tag": {
+            "type": "string",
+            "title": "Tag"
+          },
+          "commit_sha": {
+            "type": "string",
+            "title": "Commit Sha"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "title": "Dry Run",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "archive",
+          "parent_sku",
+          "tag",
+          "commit_sha"
+        ],
+        "title": "Body_importQetArchive"
       },
       "Body_importQetFile": {
         "properties": {
@@ -4134,6 +4543,88 @@
           "title"
         ],
         "title": "ProjectOut"
+      },
+      "ReleaseImportIn": {
+        "properties": {
+          "parent_sku": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Parent Sku"
+          },
+          "tag": {
+            "type": "string",
+            "pattern": "^v\\.?\\d+\\.\\d+\\.\\d+$",
+            "title": "Tag",
+            "examples": [
+              "v0.1.2"
+            ]
+          },
+          "dry_run": {
+            "type": "boolean",
+            "title": "Dry Run",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "parent_sku",
+          "tag"
+        ],
+        "title": "ReleaseImportIn"
+      },
+      "ReleaseImportOut": {
+        "properties": {
+          "report": {
+            "$ref": "#/components/schemas/ImportReportOut"
+          },
+          "revision_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision Code"
+          },
+          "tag": {
+            "type": "string",
+            "title": "Tag"
+          },
+          "commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit"
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Files"
+          },
+          "params": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Params"
+          }
+        },
+        "type": "object",
+        "required": [
+          "report",
+          "revision_code",
+          "tag",
+          "commit",
+          "files"
+        ],
+        "title": "ReleaseImportOut"
       },
       "RevisionDetailOut": {
         "properties": {

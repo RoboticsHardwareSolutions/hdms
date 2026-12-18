@@ -19,7 +19,10 @@ FROM python:3.12-slim-trixie
 ENV PYTHONUNBUFFERED=1 \
     PATH="/app/.venv/bin:$PATH" \
     HDMS_STORAGE_LOCAL_ROOT=/var/lib/hdms/files
-RUN groupadd --gid 10001 hdms \
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git \
+ && rm -rf /var/lib/apt/lists/* \
+ && groupadd --gid 10001 hdms \
  && useradd --uid 10001 --gid hdms --home-dir /app --shell /usr/sbin/nologin hdms \
  && mkdir -p /var/lib/hdms/files \
  && chown -R hdms:hdms /var/lib/hdms
