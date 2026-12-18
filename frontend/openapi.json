@@ -2327,6 +2327,195 @@
           }
         }
       }
+    },
+    "/api/v1/import": {
+      "post": {
+        "tags": [
+          "import"
+        ],
+        "summary": "Import Structures",
+        "description": "Универсальный импорт (§8.5): dry_run — только отчёт; применение атомарно (REQ-IMP-02).",
+        "operationId": "importStructures",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReportOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Требуется действительный токен",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR / IMPORT_FAILED: ничего не изменено"
+          }
+        }
+      }
+    },
+    "/api/v1/import/qet/file": {
+      "post": {
+        "tags": [
+          "import"
+        ],
+        "summary": "Import Qet File",
+        "description": "`doc/parts list*.csv` вручную (без git — импорт с релиза по тегу в следующем срезе).",
+        "operationId": "importQetFile",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_importQetFile"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReportOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Требуется действительный токен",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR / IMPORT_FAILED: ничего не изменено"
+          }
+        }
+      }
+    },
+    "/api/v1/import/csv": {
+      "post": {
+        "tags": [
+          "import"
+        ],
+        "summary": "Import Csv File",
+        "description": "Универсальный CSV §8.5 с колонкой parent_sku (или одним parent_sku для всего файла).",
+        "operationId": "importCsvFile",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_importCsvFile"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReportOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Требуется действительный токен",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR / IMPORT_FAILED: ничего не изменено"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2450,6 +2639,67 @@
           "description"
         ],
         "title": "BaseComponentRef"
+      },
+      "Body_importCsvFile": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "source_system": {
+            "type": "string",
+            "title": "Source System"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "title": "Dry Run",
+            "default": true
+          },
+          "parent_sku": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Sku"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file",
+          "source_system"
+        ],
+        "title": "Body_importCsvFile"
+      },
+      "Body_importQetFile": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "parent_sku": {
+            "type": "string",
+            "title": "Parent Sku"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "title": "Dry Run",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "file",
+          "parent_sku"
+        ],
+        "title": "Body_importQetFile"
       },
       "Body_uploadFile": {
         "properties": {
@@ -2839,6 +3089,257 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "ImportErrorOut": {
+        "properties": {
+          "parent_sku": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Sku"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "row": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row"
+          }
+        },
+        "type": "object",
+        "required": [
+          "parent_sku",
+          "message"
+        ],
+        "title": "ImportErrorOut"
+      },
+      "ImportLineIn": {
+        "properties": {
+          "child_sku": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Child Sku"
+          },
+          "mpn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mpn"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "manufacturer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manufacturer"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 9999999999.999,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Quantity",
+            "default": "1"
+          },
+          "uom": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uom"
+          },
+          "ref_des": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Ref Des"
+          },
+          "material_quantities": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Material Quantities"
+          }
+        },
+        "type": "object",
+        "title": "ImportLineIn"
+      },
+      "ImportReportOut": {
+        "properties": {
+          "dry_run": {
+            "type": "boolean",
+            "title": "Dry Run"
+          },
+          "source_system": {
+            "type": "string",
+            "title": "Source System"
+          },
+          "source_file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source File"
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "parents": {
+            "items": {
+              "$ref": "#/components/schemas/ParentReportOut"
+            },
+            "type": "array",
+            "title": "Parents"
+          },
+          "new_components": {
+            "items": {
+              "$ref": "#/components/schemas/NewComponentOut"
+            },
+            "type": "array",
+            "title": "New Components"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/ImportErrorOut"
+            },
+            "type": "array",
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dry_run",
+          "source_system",
+          "source_file",
+          "ok",
+          "parents",
+          "new_components",
+          "errors"
+        ],
+        "title": "ImportReportOut"
+      },
+      "ImportRequest": {
+        "properties": {
+          "source_system": {
+            "type": "string",
+            "enum": [
+              "MCAD",
+              "ECAD",
+              "PCB",
+              "GENERIC"
+            ],
+            "title": "Source System"
+          },
+          "tool": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool"
+          },
+          "source_file": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source File"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "title": "Dry Run",
+            "default": true
+          },
+          "assemblies": {
+            "items": {
+              "$ref": "#/components/schemas/ParentImportIn"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Assemblies"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_system",
+          "assemblies"
+        ],
+        "title": "ImportRequest"
+      },
       "ItemIn": {
         "properties": {
           "project": {
@@ -3124,6 +3625,34 @@
         ],
         "title": "LdapRoleMappingOut"
       },
+      "LineChangeOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "before": {
+            "type": "string",
+            "title": "Before"
+          },
+          "after": {
+            "type": "string",
+            "title": "After"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "key",
+          "before",
+          "after"
+        ],
+        "title": "LineChangeOut"
+      },
       "LineIn": {
         "properties": {
           "child_sku": {
@@ -3339,6 +3868,24 @@
         ],
         "title": "LoginOut"
       },
+      "NewComponentOut": {
+        "properties": {
+          "mpn": {
+            "type": "string",
+            "title": "Mpn"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mpn",
+          "description"
+        ],
+        "title": "NewComponentOut"
+      },
       "NextNumberOut": {
         "properties": {
           "project": {
@@ -3394,6 +3941,71 @@
           "offset"
         ],
         "title": "PageMeta"
+      },
+      "ParentImportIn": {
+        "properties": {
+          "parent_sku": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Parent Sku"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ImportLineIn"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Lines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "parent_sku",
+          "lines"
+        ],
+        "title": "ParentImportIn"
+      },
+      "ParentReportOut": {
+        "properties": {
+          "parent_sku": {
+            "type": "string",
+            "title": "Parent Sku"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/LineChangeOut"
+            },
+            "type": "array",
+            "title": "Changes"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Errors"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "parent_sku",
+          "action",
+          "changes",
+          "errors",
+          "warnings"
+        ],
+        "title": "ParentReportOut"
       },
       "PrincipalOut": {
         "properties": {

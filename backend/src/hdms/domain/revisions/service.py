@@ -329,12 +329,37 @@ class RevisionService:
         )
         return self.lines(revision)
 
-    def _check_cycles(self, item: ItemMaster, candidate: ItemRevision | None = None) -> None:
-        """REQ-DM-05: A1 → A2 → A1.
+    def find_cycle(
+        self, start_item_id: int, overrides: dict[int, set[int]] | None = None
+    ) -> list[int] | None:
+        """REQ-DM-05: возвращает цепочку item_id, замыкающую цикл на start, или None.
 
-        Для текущего изделия берётся ревизия-кандидат, для остальных — последняя утверждённая.
+        Граф — последние утверждённые ревизии всех изделий; ``overrides`` подменяет потомков
+        заданных изделий (ревизия-кандидат или ещё не записанные строки импорта).
         """
         edges = self._structure_edges()
+        if overrides:
+            for parent, children in overrides.items():
+                edges[parent] = set(children)
+        found: list[int] | None = None
+
+        def walk(node: int, path: tuple[int, ...]) -> None:
+            nonlocal found
+            if found:
+                return
+            for child in edges.get(node, ()):
+                if child == start_item_id:
+                    found = [*path, child]
+                    return
+                if child in path:
+                    continue
+                walk(child, (*path, child))
+
+        walk(start_item_id, (start_item_id,))
+        return found
+
+    def _check_cycles(self, item: ItemMaster, candidate: ItemRevision | None = None) -> None:
+        overrides = None
         if candidate is not None:
             own = (
                 self.session.execute(
@@ -346,20 +371,11 @@ class RevisionService:
                 .scalars()
                 .all()
             )
-            edges[item.item_id] = {c for c in own if c is not None}
-
-        def walk(node: int, path: tuple[int, ...]) -> None:
-            for child in edges.get(node, ()):
-                if child == item.item_id:
-                    chain = " → ".join(_sku_of(self.session, i) for i in (*path, child))
-                    raise ApiError(
-                        409, "CONFLICT", f"Обнаружен цикл состава: {chain}", ["REQ-DM-05"]
-                    )
-                if child in path:
-                    continue
-                walk(child, (*path, child))
-
-        walk(item.item_id, (item.item_id,))
+            overrides = {item.item_id: {c for c in own if c is not None}}
+        chain = self.find_cycle(item.item_id, overrides)
+        if chain:
+            text = " → ".join(_sku_of(self.session, i) for i in chain)
+            raise ApiError(409, "CONFLICT", f"Обнаружен цикл состава: {text}", ["REQ-DM-05"])
 
     def _structure_edges(self) -> dict[int, set[int]]:
         """Родитель → потомки по последним утверждённым ревизиям (если их нет — по черновикам)."""

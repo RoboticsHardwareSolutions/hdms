@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -332,3 +332,66 @@ class AuditOut(BaseModel):
     entity_key: str | None
     action: str
     payload: dict[str, Any] | None
+
+
+# --- импорт составов (§8.1, §8.5) ----------------------------------------------------------------
+
+
+class ImportLineIn(BaseModel):
+    child_sku: str | None = None
+    mpn: str | None = None
+    description: str | None = None
+    manufacturer: str | None = None
+    quantity: Decimal = Field(default=Decimal(1), gt=0, le=Decimal("9999999999.999"))
+    uom: str | None = None
+    ref_des: list[str] = Field(default_factory=list)
+    material_quantities: list[Decimal | None] = Field(default_factory=list)
+
+
+class ParentImportIn(BaseModel):
+    parent_sku: str = Field(min_length=1)
+    lines: list[ImportLineIn] = Field(min_length=1)
+
+
+class ImportRequest(BaseModel):
+    source_system: Literal["MCAD", "ECAD", "PCB", "GENERIC"]
+    tool: str | None = Field(default=None, max_length=100)
+    source_file: str | None = Field(default=None, max_length=255)
+    dry_run: bool = True
+    assemblies: list[ParentImportIn] = Field(min_length=1)
+
+
+class LineChangeOut(BaseModel):
+    kind: str
+    key: str
+    before: str
+    after: str
+
+
+class ParentReportOut(BaseModel):
+    parent_sku: str
+    action: str
+    changes: list[LineChangeOut]
+    errors: list[str]
+    warnings: list[str]
+
+
+class ImportErrorOut(BaseModel):
+    parent_sku: str | None
+    message: str
+    row: int | None = None
+
+
+class NewComponentOut(BaseModel):
+    mpn: str
+    description: str
+
+
+class ImportReportOut(BaseModel):
+    dry_run: bool
+    source_system: str
+    source_file: str | None
+    ok: bool
+    parents: list[ParentReportOut]
+    new_components: list[NewComponentOut]
+    errors: list[ImportErrorOut]

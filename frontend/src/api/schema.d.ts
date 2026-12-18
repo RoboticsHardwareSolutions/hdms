@@ -459,6 +459,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Structures
+         * @description Универсальный импорт (§8.5): dry_run — только отчёт; применение атомарно (REQ-IMP-02).
+         */
+        post: operations["importStructures"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import/qet/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Qet File
+         * @description `doc/parts list*.csv` вручную (без git — импорт с релиза по тегу в следующем срезе).
+         */
+        post: operations["importQetFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import/csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Csv File
+         * @description Универсальный CSV §8.5 с колонкой parent_sku (или одним parent_sku для всего файла).
+         */
+        post: operations["importCsvFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -498,6 +558,38 @@ export interface components {
             mpn: string;
             /** Description */
             description: string;
+        };
+        /** Body_importCsvFile */
+        Body_importCsvFile: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /** Source System */
+            source_system: string;
+            /**
+             * Dry Run
+             * @default true
+             */
+            dry_run: boolean;
+            /** Parent Sku */
+            parent_sku?: string | null;
+        };
+        /** Body_importQetFile */
+        Body_importQetFile: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /** Parent Sku */
+            parent_sku: string;
+            /**
+             * Dry Run
+             * @default true
+             */
+            dry_run: boolean;
         };
         /** Body_uploadFile */
         Body_uploadFile: {
@@ -643,6 +735,73 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** ImportErrorOut */
+        ImportErrorOut: {
+            /** Parent Sku */
+            parent_sku: string | null;
+            /** Message */
+            message: string;
+            /** Row */
+            row?: number | null;
+        };
+        /** ImportLineIn */
+        ImportLineIn: {
+            /** Child Sku */
+            child_sku?: string | null;
+            /** Mpn */
+            mpn?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Manufacturer */
+            manufacturer?: string | null;
+            /**
+             * Quantity
+             * @default 1
+             */
+            quantity: number | string;
+            /** Uom */
+            uom?: string | null;
+            /** Ref Des */
+            ref_des?: string[];
+            /** Material Quantities */
+            material_quantities?: (number | string | null)[];
+        };
+        /** ImportReportOut */
+        ImportReportOut: {
+            /** Dry Run */
+            dry_run: boolean;
+            /** Source System */
+            source_system: string;
+            /** Source File */
+            source_file: string | null;
+            /** Ok */
+            ok: boolean;
+            /** Parents */
+            parents: components["schemas"]["ParentReportOut"][];
+            /** New Components */
+            new_components: components["schemas"]["NewComponentOut"][];
+            /** Errors */
+            errors: components["schemas"]["ImportErrorOut"][];
+        };
+        /** ImportRequest */
+        ImportRequest: {
+            /**
+             * Source System
+             * @enum {string}
+             */
+            source_system: "MCAD" | "ECAD" | "PCB" | "GENERIC";
+            /** Tool */
+            tool?: string | null;
+            /** Source File */
+            source_file?: string | null;
+            /**
+             * Dry Run
+             * @default true
+             */
+            dry_run: boolean;
+            /** Assemblies */
+            assemblies: components["schemas"]["ParentImportIn"][];
+        };
         /** ItemIn */
         ItemIn: {
             /**
@@ -737,6 +896,17 @@ export interface components {
             /** Entries */
             entries: components["schemas"]["LdapRoleEntry"][];
         };
+        /** LineChangeOut */
+        LineChangeOut: {
+            /** Kind */
+            kind: string;
+            /** Key */
+            key: string;
+            /** Before */
+            before: string;
+            /** After */
+            after: string;
+        };
         /** LineIn */
         LineIn: {
             /** Child Sku */
@@ -791,6 +961,13 @@ export interface components {
             /** Expires At */
             expires_at: string | null;
         };
+        /** NewComponentOut */
+        NewComponentOut: {
+            /** Mpn */
+            mpn: string;
+            /** Description */
+            description: string;
+        };
         /** NextNumberOut */
         NextNumberOut: {
             /** Project */
@@ -812,6 +989,26 @@ export interface components {
             limit: number;
             /** Offset */
             offset: number;
+        };
+        /** ParentImportIn */
+        ParentImportIn: {
+            /** Parent Sku */
+            parent_sku: string;
+            /** Lines */
+            lines: components["schemas"]["ImportLineIn"][];
+        };
+        /** ParentReportOut */
+        ParentReportOut: {
+            /** Parent Sku */
+            parent_sku: string;
+            /** Action */
+            action: string;
+            /** Changes */
+            changes: components["schemas"]["LineChangeOut"][];
+            /** Errors */
+            errors: string[];
+            /** Warnings */
+            warnings: string[];
         };
         /** PrincipalOut */
         PrincipalOut: {
@@ -2357,6 +2554,132 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    importStructures: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportReportOut"];
+                };
+            };
+            /** @description Требуется действительный токен */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR / IMPORT_FAILED: ничего не изменено */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    importQetFile: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_importQetFile"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportReportOut"];
+                };
+            };
+            /** @description Требуется действительный токен */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR / IMPORT_FAILED: ничего не изменено */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    importCsvFile: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_importCsvFile"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportReportOut"];
+                };
+            };
+            /** @description Требуется действительный токен */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR / IMPORT_FAILED: ничего не изменено */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
