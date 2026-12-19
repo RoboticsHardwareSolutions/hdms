@@ -502,3 +502,23 @@ def test_assembly_is_allowed_in_schematic(client: TestClient, world: dict[str, s
     rep = client.post("/api/v1/import", json=body, headers=AUTH).json()
     assert rep["ok"], rep["parents"][0]["errors"]
     assert [c["key"] for c in rep["parents"][0]["changes"]] == [world["asm"]]
+
+
+@pytest.mark.parametrize("typo", ["GAB.ZY.0001", "GAB.ZY.000001", "GAX.ZY.00001"])
+def test_sku_typo_is_warned_not_blocked(
+    client: TestClient, world: dict[str, str], typo: str
+) -> None:
+    """REQ-IMP-08, п. 2а: обозначение похоже на артикул, но нарушает маску, — неоднозначно
+    (может быть MPN такого вида): позиция импортируется, отчёт предупреждает SKU_LIKE_MPN."""
+    lines = [
+        {"mpn": "DIN.912.M3X10", "description": "Винт", "quantity": 1},  # на артикул не похож
+        {"mpn": typo, "quantity": 1},
+    ]
+    rep = client.post("/api/v1/import", json=_payload(world["sch"], lines), headers=AUTH).json()
+    assert rep["ok"], rep["parents"][0]["errors"]
+    assert sorted(c["mpn"] for c in rep["new_components"]) == sorted(["DIN.912.M3X10", typo])
+    warnings = rep["parents"][0]["warnings"]
+    assert len(warnings) == 1
+    assert warnings[0].startswith("SKU_LIKE_MPN")
+    assert typo in warnings[0]
+    assert "не соответствует маске" in warnings[0]

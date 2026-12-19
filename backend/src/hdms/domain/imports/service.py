@@ -39,6 +39,9 @@ NESTING = {"A": "ADEBCG", "E": "AEBCD", "B": "BE", "C": "ED"}
 STRUCTURED_TYPES = set(NESTING)
 # заглушка вместо MPN в источнике (qguide предупреждает о таких позициях): импорт не блокирует
 UNKNOWN_MPN = re.compile(r"^UNKNOWN", re.IGNORECASE)
+# похоже на артикул, но нарушает маску (GAB.ZY.0001, GAX.ZY.00001): может быть и MPN такого вида,
+# поэтому предупреждение, а не ошибка (REQ-IMP-08, п. 2а)
+SKU_LIKE = re.compile(r"^[A-Z]{3}\.[A-Z0-9]{2}\.[0-9]{1,6}$")
 
 
 @dataclass
@@ -269,10 +272,12 @@ class ImportService:
         REQ-IMP-08: п. 1 — маска ``xxY.zz.nnnnn`` в зарегистрированном проекте → артикул;
         п. 1а — обозначение ЕСКД изделия реестра (``3111.10010.000``) → его артикул;
         п. 1б — маска, но проект не ведётся в системе → не артикул, а чужой код (RHP.BP.00131);
-        п. 2 — кириллица вместо латиницы → ошибка.
+        п. 2 — кириллица вместо латиницы → ошибка; п. 2а — нарушает маску → MPN с предупреждением.
         """
         folded = " ".join(marking.split()).upper()  # каноническая форма обозначения реестра
+        latin = "".join(CYRILLIC_LOOKALIKES.get(ch, ch) for ch in folded)
         own: ItemMaster | None
+        note: str | None = None
         if SKU_RE.match(folded) and folded[:2] not in self._known_projects():
             return None, (
                 f"SKU_LIKE_MPN: обозначение {folded!r} совпадает с маской артикула, "
@@ -290,21 +295,30 @@ class ImportService:
                     f"Артикул {folded!r} не найден в реестре (обозначение совпадает с маской "
                     f"xxY.zz.nnnnn — REQ-IMP-08, п. 1)",
                 ) from exc
-        elif SKU_RE.match("".join(CYRILLIC_LOOKALIKES.get(ch, ch) for ch in folded)):
+        elif SKU_RE.match(latin):
             # похоже на артикул, но набрано кириллицей — молча делать компонентом каталога нельзя
-            i, ch, latin = cyrillic_chars(folded)[0]
+            i, ch, latin_letter = cyrillic_chars(folded)[0]
             raise ApiError(
                 422,
                 "VALIDATION_ERROR",
                 f"Артикул {marking!r} содержит кириллицу",
-                [f"символ {i + 1} «{ch}» похож на «{latin}»"],
+                [f"символ {i + 1} «{ch}» похож на «{latin_letter}»"],
+            )
+        elif SKU_LIKE.match(latin):
+            # похоже на артикул с ошибкой, но может быть и MPN такого вида — предупреждение
+            own, note = (
+                None,
+                (
+                    f"SKU_LIKE_MPN: обозначение {marking!r} похоже на артикул xxY.zz.nnnnn, "
+                    f"но не соответствует маске — разрешено как MPN; проверьте обозначение"
+                ),
             )
         else:
             own = self.session.execute(
                 select(ItemMaster).where(ItemMaster.designation == folded)
             ).scalar_one_or_none()
         if own is None:
-            return None, None
+            return None, note
         if own.deleted_at is not None:
             suffix = "" if own.display_sku == folded else f" (обозначение {marking})"
             raise ApiError(409, "CONFLICT", f"Артикул {own.display_sku}{suffix} удалён")
