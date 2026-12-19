@@ -270,31 +270,40 @@ class ImportService:
         """Обозначение источника → (изделие реестра, предупреждение); None — не своё изделие.
 
         REQ-IMP-08: п. 1 — маска ``xxY.zz.nnnnn`` в зарегистрированном проекте → артикул;
-        п. 1а — обозначение ЕСКД изделия реестра (``3111.10010.000``) → его артикул;
-        п. 1б — маска, но проект не ведётся в системе → не артикул, а чужой код (RHP.BP.00131);
-        п. 2 — кириллица вместо латиницы → ошибка; п. 2а — нарушает маску → MPN с предупреждением.
+        п. 1а — обозначение ЕСКД изделия реестра (``3111.10010.000``) → его артикул, в том
+        числе когда обозначением оказался код вида артикула (у которого нет своего артикула
+        или проект не ведётся); п. 1б — маска, но проект не ведётся в системе → не артикул,
+        а чужой код (RHP.BP.00131); п. 2 — кириллица вместо латиницы → ошибка;
+        п. 2а — нарушает маску → MPN с предупреждением.
         """
         folded = " ".join(marking.split()).upper()  # каноническая форма обозначения реестра
         latin = "".join(CYRILLIC_LOOKALIKES.get(ch, ch) for ch in folded)
+        by_designation = self.session.execute(
+            select(ItemMaster).where(ItemMaster.designation == folded)
+        ).scalar_one_or_none()
         own: ItemMaster | None
         note: str | None = None
-        if SKU_RE.match(folded) and folded[:2] not in self._known_projects():
-            return None, (
-                f"SKU_LIKE_MPN: обозначение {folded!r} совпадает с маской артикула, "
-                f"но проект {folded[:2]} не зарегистрирован — разрешено как MPN"
-            )
-        if SKU_RE.match(folded):
+        if SKU_RE.match(folded) and folded[:2] in self._known_projects():
             try:
                 own = self.registry.get_item(folded, include_deleted=True)
             except ApiError as exc:
                 if exc.status_code != 404:
                     raise
-                raise ApiError(
-                    404,
-                    "NOT_FOUND",
-                    f"Артикул {folded!r} не найден в реестре (обозначение совпадает с маской "
-                    f"xxY.zz.nnnnn — REQ-IMP-08, п. 1)",
-                ) from exc
+                if by_designation is None:
+                    raise ApiError(
+                        404,
+                        "NOT_FOUND",
+                        f"Артикул {folded!r} не найден в реестре (обозначение совпадает с маской "
+                        f"xxY.zz.nnnnn — REQ-IMP-08, п. 1)",
+                    ) from exc
+                own = by_designation  # п. 1а: обозначение другого изделия, а не артикул
+        elif SKU_RE.match(folded):
+            if by_designation is None:
+                return None, (
+                    f"SKU_LIKE_MPN: обозначение {folded!r} совпадает с маской артикула, "
+                    f"но проект {folded[:2]} не зарегистрирован — разрешено как MPN"
+                )
+            own = by_designation
         elif SKU_RE.match(latin):
             # похоже на артикул, но набрано кириллицей — молча делать компонентом каталога нельзя
             i, ch, latin_letter = cyrillic_chars(folded)[0]
@@ -314,9 +323,7 @@ class ImportService:
                 ),
             )
         else:
-            own = self.session.execute(
-                select(ItemMaster).where(ItemMaster.designation == folded)
-            ).scalar_one_or_none()
+            own = by_designation
         if own is None:
             return None, note
         if own.deleted_at is not None:

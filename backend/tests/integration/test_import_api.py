@@ -522,3 +522,18 @@ def test_sku_typo_is_warned_not_blocked(
     assert warnings[0].startswith("SKU_LIKE_MPN")
     assert typo in warnings[0]
     assert "не соответствует маске" in warnings[0]
+
+
+def test_sku_shaped_designation_resolves_to_registry_item(
+    client: TestClient, world: dict[str, str]
+) -> None:
+    """П. 1а проверяется раньше п. 1 и 1б: код вида артикула в обозначении ЕСКД изделия
+    (BareMetal PLC XL — RHP.BP.00131) ведёт на изделие реестра без предупреждения."""
+    plc = _board(client, "BareMetal PLC XL", designation="RHP.BP.00131")
+    old = _board(client, "Плата прежняя", designation="GAB.ZY.00007")  # артикула …00007 нет
+    lines = [{"mpn": "RHP.BP.00131", "quantity": 1}, {"mpn": "GAB.ZY.00007", "quantity": 1}]
+    rep = client.post("/api/v1/import", json=_payload(world["sch"], lines), headers=AUTH).json()
+    assert rep["ok"], rep["parents"][0]["errors"]
+    assert {c["key"] for c in rep["parents"][0]["changes"]} == {plc["sku"], old["sku"]}
+    assert rep["parents"][0]["warnings"] == []
+    assert rep["new_components"] == []
